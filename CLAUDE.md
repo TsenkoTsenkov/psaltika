@@ -33,6 +33,24 @@ Vite + TypeScript (strict), no framework, no backend.
   (tested); `vite preview` serves the same headers so e2e runs under the production CSP.
 - `window.psaltika.state()` exists for the e2e robot; keep it working when changing takes.
 
+## AWS access from a cloud session
+- Hosting: CloudFormation stack `psaltika` in `eu-central-1` (template `infra/psaltika.yml`).
+  Bucket name and distribution id are stack outputs: read them with
+  `aws cloudformation describe-stacks --stack-name psaltika`; do not write them into the repo.
+  The account's GitHub OIDC provider already exists (`CreateGitHubOidcProvider=false`).
+- No keys are stored. The owner signs in through a link:
+  1. Install AWS CLI v2 if missing (zip from `awscli.amazonaws.com`).
+  2. The environment sets placeholder `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`; they
+     override profiles, so run every aws command with them unset and `AWS_PROFILE=psaltika`.
+  3. Start `aws login --remote --profile psaltika --region eu-central-1` in the background
+     with stdin from a FIFO (`tail -f fifo | aws login …`), give the owner the printed URL,
+     and write the code they paste back into the FIFO.
+  4. Network: `eu-central-1.signin.aws.amazon.com` and the site's `*.cloudfront.net` host
+     must be on the environment's allowed hosts (AWS APIs on `*.amazonaws.com` already are).
+- Publish by hand: `npm run build && infra/publish.sh <bucket> <distribution-id>`; then check
+  with `E2E_URL=https://<site> npm run e2e`.
+- GitHub Actions variables cannot be set from a cloud session; the owner sets them.
+
 ## Known limits
 - Accuracy numbers come from a synthetic voice; no real recordings in the repo yet.
 - Strongly creaky voice can be tracked an octave low.

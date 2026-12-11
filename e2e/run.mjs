@@ -3,6 +3,7 @@
  * app instead of a microphone, and we assert on what the app concludes.
  *   npm run build && npm run e2e            (all scenarios)
  *   npm run e2e -- lesson-flat              (one scenario)
+ *   E2E_URL=https://… npm run e2e           (against a deployed site instead of the local build)
  */
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -15,18 +16,27 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = process.env.E2E_OUT || join(ROOT, "e2e", "out");
 const PORT = 4173;
-const URL = `http://localhost:${PORT}/`;
+const REMOTE = process.env.E2E_URL;
+const URL = REMOTE ? REMOTE.replace(/\/?$/, "/") : `http://localhost:${PORT}/`;
 const only = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 
-const server = spawn(process.execPath, [join(ROOT, "node_modules", "vite", "bin", "vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "pipe" });
-await new Promise((res, rej) => {
-  server.stdout.on("data", (d) => String(d).includes("localhost") && res());
-  server.on("exit", (c) => rej(new Error("preview exited " + c)));
-  setTimeout(() => rej(new Error("preview did not start")), 20000);
-});
+let server = null;
+if (!REMOTE) {
+  server = spawn(process.execPath, [join(ROOT, "node_modules", "vite", "bin", "vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "pipe" });
+  await new Promise((res, rej) => {
+    server.stdout.on("data", (d) => String(d).includes("localhost") && res());
+    server.on("exit", (c) => rej(new Error("preview exited " + c)));
+    setTimeout(() => rej(new Error("preview did not start")), 20000);
+  });
+}
 
-const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"] });
+// a deployed site may only be reachable through the machine's outbound proxy
+const proxy = REMOTE && (process.env.HTTPS_PROXY || process.env.https_proxy);
+const browser = await chromium.launch({
+  args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"],
+  ...(proxy ? { proxy: { server: proxy } } : {}),
+});
 const failures = [];
 const check = (name, cond, detail = "") => {
   console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${detail ? "  [" + detail + "]" : ""}`);
@@ -305,7 +315,7 @@ try {
   }
 } finally {
   await browser.close();
-  server.kill();
+  server?.kill();
 }
 console.log(failures.length ? `\n${failures.length} FAILED: ${failures.join("; ")}` : "\nall checks passed");
 process.exit(failures.length ? 1 : 0);

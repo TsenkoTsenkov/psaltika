@@ -110,7 +110,32 @@ keys are stored anywhere.
 3. Every push to `main` now builds, tests and publishes (`.github/workflows/deploy.yml`).
    To publish by hand: `npm run build && infra/publish.sh <bucket> <distribution-id>`.
 
-The template passes `cfn-lint`; it has not yet been deployed to a real account.
+The stack `psaltika` is deployed in `eu-central-1` and serves the app at
+<https://d1upmu6t905jws.cloudfront.net>. The browser tests can be pointed at it:
+
+```bash
+E2E_URL=https://d1upmu6t905jws.cloudfront.net npm run e2e
+```
+
+### Signing in to AWS without stored keys
+
+No AWS keys are kept in the repository, in GitHub or in the cloud environment. For work
+from a machine without a browser (a Claude cloud session, a remote shell), the AWS CLI
+(2.32 or newer) signs in with a link:
+
+```bash
+aws login --remote --profile psaltika --region eu-central-1
+```
+
+It prints a URL. Open it, sign in to the AWS console, and paste the authorization code
+it shows back into the CLI. The credentials are temporary. Then:
+
+```bash
+export AWS_PROFILE=psaltika AWS_REGION=eu-central-1
+```
+
+and `infra/create-stack.sh` / `infra/publish.sh` work as above. IAM users need the
+`SignInLocalDevelopmentAccess` policy; administrator roles already have it.
 
 ## Credits
 
