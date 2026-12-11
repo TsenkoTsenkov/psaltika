@@ -1,0 +1,225 @@
+/**
+ * The ladder tab: drills for knowing the scale from Ни to Ни′ cold, and for always
+ * knowing which octave the voice is in.
+ */
+import { MIC_MSG, mic } from "../audio/mic";
+import { ctx } from "../audio/synth";
+import { degName, mod7, NAMES, octaveLabel } from "../core/scale";
+import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
+import { drawLadder } from "./draw";
+import { liveHint, setLevel, setNeedle } from "./feedback";
+import { addLadder, LADDER, micOpts, S } from "./state";
+import { StepRunner, type StepResult } from "./step";
+
+interface Drill {
+  id: string;
+  n: string;
+  t: string;
+  /** The notes to sing (degrees), built when the drill starts. */
+  degs: () => number[];
+  guide: boolean;
+  /** Seconds each note is measured after it is found. */
+  sustain?: number;
+  holdSec?: number;
+  /** Shown on the ladder. */
+  lo: number;
+  hi: number;
+}
+
+const UP = [0, 1, 2, 3, 4, 5, 6, 7];
+const UPDOWN = [...UP, 6, 5, 4, 3, 2, 1, 0];
+
+function shuffled(n: number, lo: number, hi: number): number[] {
+  const out: number[] = [];
+  let prev = 0;
+  while (out.length < n) {
+    const d = lo + Math.floor(Math.random() * (hi - lo + 1));
+    if (d === prev) continue;
+    out.push(d);
+    prev = d;
+  }
+  return out;
+}
+
+/** The scale degrees that need the most work, by the saved first-landing statistics. */
+export function weakDegrees(): number[] {
+  const score = (d: number): number => {
+    const s = LADDER[d];
+    if (!s || s.n < 3) return -1;
+    const f = s.first;
+    return Math.abs(mean(f)) + sdev(f) + (300 * s.oct) / s.n;
+  };
+  return UP.filter((d) => score(d) > S.ptol * 1.2).sort((a, b) => score(b) - score(a));
+}
+
+function weakDrill(): number[] {
+  let w = weakDegrees().slice(0, 2);
+  // nothing measured yet: the two narrow steps of the scale are where beginners slip
+  if (!w.length) w = [2, 6];
+  const out: number[] = [];
+  for (const d of w) {
+    const below = Math.max(0, d - 1);
+    const above = Math.min(7, d + 1);
+    out.push(below, d, above, d, below, d, d === 0 ? 4 : 0, d);
+  }
+  return out;
+}
+
+const DRILLS: Drill[] = [
+  { id: "hold", n: "1. Дълъг тон", t: "Ни, Га, Ди и Ни′: намери нотата и я дръж 4 секунди, без да пада и без да трепери. Това лекува падането на дългите ноти.", degs: () => [0, 3, 4, 7, 4, 0], guide: true, sustain: 4, lo: -1, hi: 8 },
+  { id: "up", n: "2. Стълбица с водещ глас", t: "От Ни до Ни′ и обратно. Чуваш нотата, после я пееш и я държиш, докато светне зелено.", degs: () => UPDOWN, guide: true, lo: -1, hi: 8 },
+  { id: "solo", n: "3. Стълбица сам", t: "Същото, но без водещ глас: само исонът на Ни. Тук се вижда кои стъпки наистина знаеш.", degs: () => UPDOWN, guide: false, lo: -1, hi: 8 },
+  { id: "oct", n: "4. Долно и горно Ни", t: "Ни, Ни′, Ди, Ни, Ни′… Упражнение за октавата: да знаеш винаги дали си долу или горе.", degs: () => [0, 7, 4, 0, 7, 0, 4, 7, 3, 7, 0], guide: false, lo: -1, hi: 8 },
+  { id: "thirds", n: "5. През стъпка", t: "Ни–Ву, Па–Га, Ву–Ди… нагоре и надолу. Скоковете през една стъпка са първото място, където стълбицата се разваля.", degs: () => [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5, 7, 5, 6, 4, 5, 3, 4, 2, 3, 1, 2, 0], guide: false, lo: -1, hi: 8 },
+  { id: "rand", n: "6. Изпей нотата", t: "Приложението казва нота от Ни до Ни′ на случаен ред, ти я пееш без помощ. 10 ноти.", degs: () => shuffled(10, 0, 7), guide: false, lo: -1, hi: 8 },
+  { id: "weak", n: "7. Слабите ми ноти", t: "Нотите, които според измерванията ти бягат най-много, заедно със съседите им.", degs: weakDrill, guide: false, lo: -1, hi: 8 },
+  { id: "wide", n: "8. Под Ни и над Ни′", t: "Ни, Зо₋, Ке₋, Ни, после Ни′, Па′, Ни′. За края на гласа: излизаш от основната октава и се връщаш.", degs: () => [0, -1, -2, -1, 0, 4, 7, 8, 7, 4, 0], guide: true, lo: -3, hi: 9 },
+];
+
+let run: { step: StepRunner; d: Drill } | null = null;
+export const ladderBusy = (): boolean => !!run;
+/** For automated checks: the note the drill is waiting for. */
+export const ladderTarget = (): { deg: number; i: number } | null => (run ? run.step.target() : null);
+
+function view(target: number | null, voice: number | null, d?: Drill): void {
+  drawLadder($<HTMLCanvasElement>("ladcv"), { lo: d ? d.lo : -1, hi: d ? d.hi : 8, steps: S.steps, tol: S.ptol, target, voice });
+}
+
+export function renderLadder(): void {
+  const weak = new Set(weakDegrees());
+  $("drills").innerHTML = DRILLS.map((d) => {
+    const extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
+    return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(d.t)}</p><button data-drill="${d.id}" class="pri">● Започни</button></div>`;
+  }).join("");
+  $("ldtab").innerHTML = UP.map((d) => {
+    const s = LADDER[d];
+    if (!s || !s.n) return `<tr><td class="tl">${esc(degName(d))}</td><td>0</td><td>—</td><td>—</td><td>—</td><td class="tl" style="color:var(--mut)">още не е мерена</td></tr>`;
+    const m = mean(s.first);
+    const sd = sdev(s.first);
+    const octp = s.oct / s.n;
+    let v: [string, string];
+    if (octp > 0.25) v = ["често в друга октава", "r"];
+    else if (s.first.length < 3) v = ["малко опити", ""];
+    else if (Math.abs(m) <= S.ptol && sd <= S.ptol) v = ["знаеш я", "g"];
+    else if (sd <= S.ptol * 1.2) v = [m > 0 ? "постоянно високо" : "постоянно ниско", "y"];
+    else v = ["несигурна", "r"];
+    return `<tr><td class="tl">${esc(degName(d))}</td><td>${s.n}</td><td class="${Math.abs(m) <= S.ptol ? "g" : "y"}">${s.first.length ? signed(m, " ц") : "—"}</td><td>${s.first.length > 1 ? "±" + Math.round(sd) + " ц" : "—"}</td><td class="${s.oct ? "r" : ""}">${s.oct}</td><td class="tl ${v[1]}">${v[0]}</td></tr>`;
+  }).join("");
+  if (!run) view(null, null);
+}
+
+async function start(d: Drill): Promise<void> {
+  if (run) return;
+  colours();
+  msg("", "ldmsg");
+  ctx();
+  try {
+    await mic.start(micOpts(d.lo - 2, d.hi + 2));
+  } catch {
+    msg(MIC_MSG, "ldmsg");
+    return;
+  }
+  $("ldres").classList.add("hide");
+  $("drills").classList.add("hide");
+  $("ldstop").classList.remove("hide");
+  $("ldskip").classList.remove("hide");
+  const degs = d.degs();
+  let lastHint = 0;
+  const step = new StepRunner({
+    degs,
+    guide: d.guide,
+    sustain: d.sustain,
+    holdSec: d.holdSec,
+    ison: true,
+    onNote: (i, deg) => {
+      $("ldn").textContent = degName(deg);
+      $("ldt").textContent = `${d.n.replace(/^\d+\.\s*/, "")} · нота ${i + 1} от ${degs.length}`;
+      $("ldo").textContent = octaveLabel(deg);
+    },
+    onTick: (t) => {
+      setLevel($("ldlvl"), t.level);
+      const h = t.listening ? null : liveHint(t.cents, t.deg);
+      setNeedle($("ldndl"), h ? h.needle : null);
+      const now = performance.now();
+      if (now - lastHint > 100) {
+        lastHint = now;
+        const dots = "●".repeat(Math.max(1, Math.ceil(t.hold * 5))) + "○".repeat(5 - Math.max(1, Math.ceil(t.hold * 5)));
+        $("ldh").innerHTML = t.listening ? "слушай…" : t.sustaining ? "дръж равно " + dots : h && h.cls === "g" ? "дръж… " + dots : h ? h.text : "&nbsp;";
+        $("ldh").className = "h " + (t.sustaining ? "g" : h ? h.cls : "");
+      }
+      view(t.deg, t.cents, d);
+    },
+    onResult: (r) => {
+      if (!r.skipped && r.deg >= 0 && r.deg <= 7) addLadder(r.deg, r.first, r.octave !== 0);
+    },
+    onDone: (res, aborted) => {
+      run = null;
+      $("drills").classList.remove("hide");
+      $("ldstop").classList.add("hide");
+      $("ldskip").classList.add("hide");
+      $("ldt").textContent = aborted ? "Спряно" : "Готово";
+      $("ldn").textContent = "—";
+      $("ldh").innerHTML = "&nbsp;";
+      $("ldo").innerHTML = "&nbsp;";
+      setNeedle($("ldndl"), null);
+      $("ldlvl").style.transform = "scaleX(0)";
+      if (res.some((r) => !r.skipped)) results(res, d);
+      renderLadder();
+    },
+  });
+  run = { step, d };
+  step.start();
+}
+
+function results(res: StepResult[], d: Drill): void {
+  const ok = res.filter((r) => !r.skipped && r.first != null);
+  if (!ok.length) return;
+  const inOct = ok.filter((r) => !r.octave);
+  const direct = inOct.filter((r) => Math.abs(r.first as number) <= S.ptol).length;
+  const octs = ok.length - inOct.length;
+  const cards: [string, string, string][] = [
+    [direct + " от " + res.length, "Уцелени от първия път", direct >= 0.8 * res.length ? "g" : direct >= 0.5 * res.length ? "y" : "r"],
+    [String(octs), octs ? "Започнати в грешна октава" : "Без грешки в октавата", octs ? "r" : "g"],
+    [mean(ok.map((r) => r.time)).toFixed(1) + " s", "Средно време до точен тон", ""],
+  ];
+  const held = ok.filter((r) => r.wobble != null);
+  if (held.length) {
+    const w = mean(held.map((r) => r.wobble as number));
+    const dr = mean(held.map((r) => r.drift as number));
+    cards.push(
+      ["±" + Math.round(w) + " ц", w <= 12 ? "Тонът стои равно" : "Тонът трепери (цел: под ±12 ц)", w <= 12 ? "g" : w <= 22 ? "y" : "r"],
+      [signed(dr, " ц"), Math.abs(dr) <= 15 ? "Не пада и не се качва" : dr < 0 ? "Пада към края (цел: под 15 ц)" : "Качва се към края (цел: под 15 ц)", Math.abs(dr) <= 15 ? "g" : Math.abs(dr) <= 30 ? "y" : "r"],
+    );
+  }
+  // name the worst notes
+  const by: Record<number, number[]> = {};
+  for (const r of inOct) (by[mod7(r.deg)] = by[mod7(r.deg)] || []).push(r.first as number);
+  const worst = Object.keys(by)
+    .map(Number)
+    .map((k) => ({ k, m: mean(by[k]), a: mean(by[k].map(Math.abs)) }))
+    .filter((x) => x.a > S.ptol)
+    .sort((a, b) => b.a - a.a)
+    .slice(0, 3);
+  if (worst.length) cards.push([worst.map((x) => NAMES[x.k] + " " + signed(x.m)).join(", "), "Ноти, които кацат встрани (цента)", "y"]);
+  $("ldcards").innerHTML = cards.map(([v, l, c]) => `<div class="card"><div class="v ${c}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  $("ldres").classList.remove("hide");
+  const clean = direct === res.length && !octs;
+  msg(clean ? "Чисто минаване: всяка нота от първия път." : d.guide ? "Повтори упражнението, докато всички ноти станат от първия път, после мини на следващото." : "Повтори го. Целта е всяка нота да каца точно още от първия път.", "ldmsg", clean);
+}
+
+export function stopLadder(): void {
+  if (run) run.step.stop(true);
+}
+
+export function initLadder(): void {
+  $("drills").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-drill]");
+    const d = b && DRILLS.find((x) => x.id === b.dataset.drill);
+    if (d) void start(d);
+  });
+  $("ldstop").onclick = stopLadder;
+  $("ldskip").onclick = () => run?.step.skip();
+  new ResizeObserver(() => {
+    if (!run) view(null, null);
+  }).observe($("ladcv"));
+}

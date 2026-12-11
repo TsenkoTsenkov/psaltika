@@ -191,3 +191,39 @@ export function judge(res: NoteResult[], cfg: JudgeCfg): Verdict {
   }
   return { pass: bad.length === 0, bad, shift, say };
 }
+
+/**
+ * Line up a free recording with the exercise: find the start offset (seconds) and the
+ * tempo scale that put most of the sung pitch on the written notes.
+ */
+export function align(frames: Frame[], notes: Note[], spb: number, steps: Steps): { off: number; sc: number; q: number } {
+  const v = frames.filter((f, i) => f.c != null && i % 4 === 0);
+  if (!v.length || !notes.length) return { off: 0, sc: 1, q: 0 };
+  const tgt = notes.map((n) => ({ a: n.t, b: n.t + n.beats, c: degCents(n.deg, steps) }));
+  const total = tgt[tgt.length - 1].b;
+  const T = (x: number): number | null => {
+    if (x < 0 || x > total) return null;
+    let lo = 0;
+    let hi = tgt.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (tgt[m].a <= x) lo = m;
+      else hi = m - 1;
+    }
+    return tgt[lo].c;
+  };
+  let best = { q: -1, off: 0, sc: 1 };
+  const tmax = v[v.length - 1].t;
+  for (let sc = 0.8; sc <= 1.251; sc += 0.025) {
+    const s2 = spb * sc;
+    for (let off = -1; off <= Math.max(1, tmax - 1); off += 0.05) {
+      let q = 0;
+      for (const f of v) {
+        const c = T((f.t - off) / s2);
+        if (c != null && Math.abs((f.c as number) - c) < 50) q++;
+      }
+      if (q > best.q) best = { q, off, sc };
+    }
+  }
+  return best;
+}

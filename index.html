@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c23b22">
+<title>Псалтика: упражнения</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c23b22'/%3E%3Cpath d='M7 20c5-9 13-9 18 0' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="wrap">
+<h1>Псалтика: упражнения</h1>
+<p class="sub">Четене на невми с тактуване. Пееш, а приложението слуша, казва къде грешиш и те връща на реда, докато стане чисто.</p>
+<nav id="tabs">
+  <button data-t="ex" class="act">Упражнение</button>
+  <button data-t="lad">Стълбица</button>
+  <button data-t="voice">Глас</button>
+  <button data-t="tap">Тактуване</button>
+  <button data-t="signs">Знаци</button>
+  <button data-t="set">Настройки</button>
+</nav>
+
+<section id="t-ex">
+  <div class="row">
+    <div style="flex:3 1 220px"><label for="pick">Упражнение</label><select id="pick"></select></div>
+    <div><label for="mode">Режим</label><select id="mode"><option value="coach">Урок с поправки</option><option value="time">В такт, цялото</option><option value="step">Нота по нота (без време)</option></select></div>
+    <div style="flex:0 1 110px"><label for="bpm">Темпо</label><input id="bpm" type="number" min="30" max="160" step="2"></div>
+    <div><label for="met">Метроном</label><select id="met"><option value="all">през цялото време</option><option value="fade">спира след 2 такта</option><option value="none">само отброяване</option></select></div>
+  </div>
+  <div class="stage">
+    <div class="hand"><canvas id="hand"></canvas></div>
+    <div class="now">
+      <div class="t" id="nowt">Готов</div>
+      <div class="n" id="nown">—</div>
+      <div class="h" id="nowh">&nbsp;</div>
+      <div class="needle"><b></b><i id="ndl"></i></div>
+      <div class="lvl" title="Сила на микрофона"><i id="lvl"></i></div>
+    </div>
+    <div class="lad" title="Стълбицата: къде е гласът ти спрямо нотата"><canvas id="exlad"></canvas></div>
+  </div>
+  <div class="ctl">
+    <button class="pri" id="go">● Пей</button>
+    <button id="listen">▶ Чуй</button>
+    <button id="skip" class="hide">Пропусни</button>
+    <button id="again" class="hide">Пак този ред</button>
+    <button id="guide"></button><button id="isonx"></button><button id="names"></button><button id="hp"></button>
+    <label style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;cursor:pointer;color:var(--ink);font-size:16px;font-weight:600;background:var(--card)">⇪ Оцени запис<input type="file" id="file" accept="audio/*,video/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="coach hide" id="coach">
+    <div class="st" id="cst"></div>
+    <div class="pr" id="cpr"></div>
+    <div class="v" id="cv"></div>
+    <ul id="csay"></ul>
+  </div>
+  <p class="hint" id="exinfo"></p>
+  <div class="sheet" id="sheet"></div>
+  <div class="fig"><canvas id="roll"></canvas></div>
+  <p class="hint">Правоъгълниците са целта, а линията е гласът ти (зелено = точно). Жълтите вертикални линии са първият удар на такта.</p>
+  <div id="res" class="hide">
+    <h2>Резултат</h2>
+    <div class="cards" id="cards"></div>
+    <div id="bybox"><h3>По ноти</h3>
+    <div class="scroll"><table><thead id="byh"></thead><tbody id="by"></tbody></table></div></div>
+    <div id="worstbox"><h3>Най-слабите места</h3>
+    <div class="scroll"><table><thead><tr><th>№</th><th class="tl">Знак</th><th class="tl">Нота</th><th class="tl">Какво изпя</th><th>Височина</th><th>Начало</th></tr></thead><tbody id="worst"></tbody></table></div></div>
+  </div>
+  <h2>История на опитите</h2>
+  <div class="scroll"><table><thead><tr><th class="tl">Кога</th><th class="tl">Режим</th><th>Темпо</th><th>Точни ноти</th><th>Ср. отклонение</th><th>Навреме</th><th>Ср. изместване</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <p class="hint">Близки резултати опит след опит значат, че пееш постоянно. Изместване + значи закъснение, − значи избързване.</p>
+</section>
+
+<section id="t-lad" class="hide">
+  <p class="sub">От Ни до Ни′ без грешка. Вдясно е стълбицата: златната лента е основната октава, точката е гласът ти. Ако точката е извън лентата, пееш в друга октава.</p>
+  <div class="split">
+    <div>
+      <div class="now" style="height:auto;padding:16px">
+        <div class="t" id="ldt">Избери упражнение отдолу</div>
+        <div class="n" id="ldn">—</div>
+        <div class="h" id="ldh">&nbsp;</div>
+        <div class="o" id="ldo">&nbsp;</div>
+        <div class="needle"><b></b><i id="ldndl"></i></div>
+        <div class="lvl"><i id="ldlvl"></i></div>
+      </div>
+      <div class="ctl"><button id="ldstop" class="hide">■ Спри</button><button id="ldskip" class="hide">Пропусни нотата</button></div>
+      <div class="msg" id="ldmsg"></div>
+      <div class="drills" id="drills"></div>
+      <div id="ldres" class="hide">
+        <h3>Резултат</h3>
+        <div class="cards" id="ldcards"></div>
+      </div>
+      <h3>Как стоят нотите ти</h3>
+      <div class="scroll"><table><thead><tr><th class="tl">Нота</th><th>Опити</th><th>Първо попадение</th><th>Разсейване</th><th>Друга октава</th><th class="tl">Оценка</th></tr></thead><tbody id="ldtab"></tbody></table></div>
+      <p class="hint">Първо попадение е къде каца гласът ти, преди да се поправиш. Това показва дали наистина знаеш нотата.</p>
+    </div>
+    <div class="lad"><canvas id="ladcv"></canvas></div>
+  </div>
+</section>
+
+<section id="t-voice" class="hide">
+  <p class="sub">Приложението слуша гласа ти, показва в коя октава пееш и предлага къде да е твоето Ни.</p>
+  <div class="split">
+    <div>
+      <div class="now" style="height:auto;padding:16px">
+        <div class="t" id="tut">Свободно пеене: най-близката стъпка и отклонението.</div>
+        <div class="n" id="tun">—</div>
+        <div class="h" id="tuh">&nbsp;</div>
+        <div class="o" id="tuo">&nbsp;</div>
+        <div class="needle"><b></b><i id="tundl"></i></div>
+        <div class="lvl"><i id="tulvl"></i></div>
+      </div>
+      <div class="ctl"><button class="pri" id="tgo">● Включи микрофона</button><button id="tison">Исон: изкл.</button><button id="setni">Задай Ни от гласа ми</button></div>
+      <div class="msg" id="tmsg"></div>
+      <h2>Обхватът на гласа ми</h2>
+      <p class="hint">Разпей се малко. После натисни бутона и на „а“ плъзни гласа бавно от най-ниския си удобен тон до най-високия и обратно, два пъти. Без да форсираш: търсим удобното, не крайното.</p>
+      <div class="ctl"><button class="pri" id="rgo">● Измери обхвата (12 s)</button></div>
+      <div class="rangebar"><canvas id="rcv"></canvas></div>
+      <div id="rres"></div>
+    </div>
+    <div class="lad"><canvas id="tulad"></canvas></div>
+  </div>
+</section>
+
+<section id="t-tap" class="hide">
+  <p class="sub">Тренировка за вътрешен метроном. Тактуваш с ръка и почукваш всеки удар (бутонът долу или клавиш интервал). Метрономът свири няколко такта, после млъква, а ти продължаваш сам.</p>
+  <div class="row">
+    <div><label for="tmeter">Такт</label><select id="tmeter"><option value="2">2 удара: долу, горе</option><option value="3">3 удара: долу, дясно, горе</option><option value="4">4 удара: долу, ляво, дясно, горе</option></select></div>
+    <div><label for="tbpm">Темпо</label><input id="tbpm" type="number" min="30" max="160" step="2" value="60"></div>
+    <div><label for="taud">Тактове с метроном</label><input id="taud" type="number" min="1" max="16" value="4"></div>
+    <div><label for="tsil">Тактове без метроном</label><input id="tsil" type="number" min="0" max="32" value="8"></div>
+  </div>
+  <div class="stage">
+    <div class="hand"><canvas id="hand2"></canvas></div>
+    <div class="now"><div class="t" id="tapt">Натисни „Започни“</div><div class="n" id="tapn">—</div><div class="h" id="taph">&nbsp;</div></div>
+  </div>
+  <div class="ctl"><button class="pri" id="tapgo">● Започни</button></div>
+  <button class="pad" id="pad">ПОЧУКАЙ ТУК НА ВСЕКИ УДАР</button>
+  <div id="tapres" class="hide">
+    <h2>Резултат</h2>
+    <div class="cards" id="tapcards"></div>
+    <div class="fig" style="height:200px"><canvas id="tapcv"></canvas></div>
+    <p class="hint">Всяка точка е едно почукване. Над линията закъсняваш, под нея избързваш. Вдясно от пунктира метрономът е мълчал.</p>
+  </div>
+</section>
+
+<section id="t-signs" class="hide">
+  <p class="sub">Всеки знак е относителен: казва колко стъпки от предишната нота. Мартирията (в червено) показва на коя нота си и не се пее.</p>
+  <h3>Тактуване с ръка</h3>
+  <div class="pat" id="pats"></div>
+  <p class="hint">Първият удар винаги е надолу и носи ударението, последният винаги е нагоре. Ако учителят ти показва тройния или четворния такт по друг начин, следвай него.</p>
+  <h3>Възходящи</h3><div class="ref" id="ref-up"></div>
+  <h3>Низходящи</h3><div class="ref" id="ref-down"></div>
+  <h3>Времеви знаци</h3><div class="ref" id="ref-time"></div>
+  <h3>Съчетания</h3>
+  <ul>
+    <li>Кендимата под олигона се пеят първи, над олигона се пеят след него. И в двата случая са две ноти нагоре.</li>
+    <li>Кендима на олигона е скок +2. Ипсили вдясно е +4, вляво е +5. Това е една нота.</li>
+    <li>Клазма и апли добавят 1 удар, дипли добавя 2.</li>
+    <li>Горгон (ускорение): нотата с горгона и предишната делят един удар, по половин.</li>
+    <li>Горгон върху група от две ноти: при кендимата под олигона и при ипорои горгонът ускорява първата нота на групата (тя и нотата преди нея са в един удар). При кендимата над олигона ускорява кендиматата, тоест двете ноти на групата са в един удар.</li>
+    <li>Скрито скорение (възвръщател с елафрон): две стъпки надолу, двете в един удар.</li>
+    <li>Скорение с точка: точка преди скорението дава 2/3 на първата нота и 1/3 на втората, точка след него дава 1/3 и 2/3.</li>
+    <li>Тежкото (вария) показва ударение. С точка до него е пауза.</li>
+    <li>Олигон или исон над петасти: петастито е подложка и не се пее.</li>
+    <li>Цифра над тактовата черта показва колко удара има следващият такт. Без цифра тактът е с 2.</li>
+  </ul>
+</section>
+
+<section id="t-set" class="hide">
+  <div class="row">
+    <div><label for="ni">Ни (Hz). 138.6 = C♯3. В раздел „Глас“ можеш да го измериш</label><input id="ni" type="number" step="0.1" min="60" max="400"></div>
+    <div><label for="preset">Звукоред</label><select id="preset"><option value="12,10,8,12,12,10,8">Диатоничен 12-10-8-12-12-10-8</option><option value="8,14,8,12,8,14,8">Мек хроматичен 8-14-8-12-8-14-8</option><option value="custom">Собствен</option></select></div>
+  </div>
+  <label style="margin-top:12px">Стъпки в мории (сбор 72): Ни→Па, Па→Ву, Ву→Га, Га→Ди, Ди→Ке, Ке→Зо, Зо→Ни′</label>
+  <div class="steps7" id="steps"></div><p class="hint" id="sum"></p>
+  <div class="row">
+    <div><label for="ptol">Допуск за височина (цента). 17 ≈ 1 мория</label><input id="ptol" type="number" min="5" max="60"></div>
+    <div><label for="ttol">Допуск за начало на нотата (ms)</label><input id="ttol" type="number" min="40" max="400" step="10"></div>
+    <div><label for="lat">Корекция на закъснението (ms)</label><input id="lat" type="number" min="-300" max="300" step="10"></div>
+  </div>
+  <h2>Урок с поправки</h2>
+  <div class="row">
+    <div><label for="strict">Кога един ред минава</label><select id="strict"><option value="0">всяка нота до 2× допуска (учебно)</option><option value="1">всяка нота в допуска (строго)</option></select></div>
+    <div><label for="passes">Чисти изпълнения подред, за да продължиш</label><select id="passes"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+    <div><label for="demo">След грешка</label><select id="demo"><option value="1">първо изсвири реда, после пея</option><option value="0">направо повтарям</option></select></div>
+  </div>
+  <p><button id="reset">Върни настройките по подразбиране</button></p>
+  <h2>Собствено упражнение</h2>
+  <p class="hint">Препиши упражнение със знаци, разделени с интервал. <code>|</code> е тактова черта, <code>[Га]</code> е мартирия (проверява се).</p>
+  <p class="hint"><code>I</code> исон, <code>O</code> олигон, <code>P</code> петасти, <code>K</code> кендимата, <code>KO</code> кендимата под олигон, <code>OK</code> кендимата над олигон, <code>KE</code> олигон с кендима, <code>Y4</code>/<code>Y5</code> ипсили, <code>A</code> апостроф, <code>H</code> ипорои, <code>E</code> елафрон, <code>EA</code> елафрон с апостроф, <code>C</code> хамили, <code>PI</code>/<code>PO</code> исон/олигон над петасти, <code>IK</code> исон с кендимата над олигона, <code>S</code> скрито скорение. След знака: <code>:</code> клазма, <code>.</code> апли, <code>_</code> дипли, <code>g</code> горгон, <code>d</code> дигоргон, <code>t</code> трипли, <code>x</code>/<code>y</code> скорение с точка преди/след. <code>R</code> пауза, <code>AK</code>/<code>HK</code> възвръщател/подтечение с кендимата.</p>
+  <div class="row"><div><label for="cname">Име</label><input id="cname" placeholder="напр. Упражнение VII"></div></div>
+  <label for="ctext" style="margin-top:8px">Знаци</label><textarea id="ctext" placeholder="[Ни] I O | O O | O O | O: [Га]"></textarea>
+  <div class="ctl"><button id="cadd" class="pri">Провери и добави</button><button id="cdel">Изтрий избраното собствено</button></div>
+  <div class="msg" id="cmsg"></div>
+  <p class="hint">Невмите са изписани с шрифта Neanes (проект Neanes, GPL-3.0).</p>
+</section>
+<div class="pop" id="pop"></div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

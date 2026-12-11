@@ -116,6 +116,17 @@ export class Coach {
     return { action: "repeat", text: "Още веднъж същия ред." };
   }
 
+  /** The singer asks to leave the current phrase for later. */
+  skip(): CoachReport {
+    if (this.finalNow) {
+      this.finished = true;
+      return { action: "done", text: "Край на урока." };
+    }
+    this.weak.add(this.queue[0]);
+    const r = this.advance("Пропуснат ред. Отбелязан е като слабо място.");
+    return { action: r.action === "next" ? "skip" : r.action, text: r.text };
+  }
+
   private reset(): void {
     this.streak = 0;
     this.fails = 0;

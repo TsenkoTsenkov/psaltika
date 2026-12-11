@@ -1,0 +1,311 @@
+/**
+ * End-to-end check in a real browser: a robot singer (e2e/robot.js) sings into the
+ * app instead of a microphone, and we assert on what the app concludes.
+ *   npm run build && npm run e2e            (all scenarios)
+ *   npm run e2e -- lesson-flat              (one scenario)
+ */
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+// resolved through require so that a globally installed Playwright (NODE_PATH) is found too
+const { chromium } = createRequire(import.meta.url)("playwright");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = process.env.E2E_OUT || join(ROOT, "e2e", "out");
+const PORT = 4173;
+const URL = `http://localhost:${PORT}/`;
+const only = process.argv.slice(2);
+mkdirSync(OUT, { recursive: true });
+
+const server = spawn(process.execPath, [join(ROOT, "node_modules", "vite", "bin", "vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "pipe" });
+await new Promise((res, rej) => {
+  server.stdout.on("data", (d) => String(d).includes("localhost") && res());
+  server.on("exit", (c) => rej(new Error("preview exited " + c)));
+  setTimeout(() => rej(new Error("preview did not start")), 20000);
+});
+
+const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream"] });
+const failures = [];
+const check = (name, cond, detail = "") => {
+  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${detail ? "  [" + detail + "]" : ""}`);
+  if (!cond) failures.push(name);
+};
+
+async function open(settings = {}, viewport = { width: 1100, height: 900 }, extra = {}) {
+  const c = await browser.newContext({ viewport, deviceScaleFactor: 1, permissions: ["microphone"] });
+  const page = await c.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.addInitScript({ path: join(ROOT, "e2e", "robot.js") });
+  await page.addInitScript(
+    ([s, x]) => {
+      localStorage.setItem("psaltika3:settings", JSON.stringify(s));
+      for (const k in x) localStorage.setItem("psaltika3:" + k, JSON.stringify(x[k]));
+    },
+    [{ hp: true, bpm: 96, ...settings }, extra],
+  );
+  await page.goto(URL);
+  await page.waitForFunction(() => !!window.psaltika && document.fonts.status === "loaded");
+  return { page, errors, close: () => c.close() };
+}
+/** Click a start button and wait until the app is really running (the microphone opens asynchronously). */
+const go = async (page, sel) => {
+  await page.click(sel);
+  await page.waitForFunction(() => window.psaltika.state().running, null, { timeout: 15000 });
+};
+const idle = (page, timeout) => page.waitForFunction(() => !window.psaltika.state().running, null, { timeout });
+const text = (page, sel) => page.locator(sel).innerText();
+const shot = (page, name) => page.screenshot({ path: join(OUT, name + ".png"), fullPage: true });
+
+const scenarios = {
+  /** The page loads, every tab renders, the neume font is there. */
+  async tabs() {
+    const { page, errors, close } = await open();
+    const nm = await page.evaluate(() => document.fonts.check('30px "Neanes"'));
+    check("neume font loaded", nm);
+    const nEx = await page.locator("#pick option").count();
+    check("the built-in exercises are offered", nEx >= 20, String(nEx));
+    await shot(page, "tab-ex");
+    for (const t of ["lad", "voice", "tap", "signs", "set"]) {
+      await page.click(`#tabs button[data-t="${t}"]`);
+      await page.waitForTimeout(150);
+      await shot(page, "tab-" + t);
+    }
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** A clean singer, the whole exercise in time. */
+  async timed() {
+    const { page, errors, close } = await open({ mode: "time" });
+    await go(page, "#go");
+    await page.waitForTimeout(6000);
+    await shot(page, "timed-running");
+    await idle(page, 90000);
+    await page.waitForSelector("#res:not(.hide)");
+    const cards = await text(page, "#cards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    const pct = +(/(\d+)%\s*\n?\s*Точна височина/.exec(cards) || [])[1];
+    const tim = +(/(\d+)%\s*\n?\s*Започнати навреме/.exec(cards) || [])[1];
+    check("clean singer: pitch ≥ 95 %", pct >= 95, pct + "%");
+    check("clean singer: timing ≥ 90 %", tim >= 90, tim + "%");
+    check("no wrong-octave card", !/грешна октава/.test(cards));
+    await shot(page, "timed-result");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** The lesson with a clean singer: each line twice, then the whole thing, no repeats. */
+  async "lesson-clean"() {
+    const { page, errors, close } = await open({ mode: "coach" });
+    const lines = await page.evaluate(() => /(\d+) ред/.exec(document.getElementById("exinfo").textContent)[1]);
+    await go(page, "#go");
+    await page.waitForTimeout(9000);
+    await shot(page, "lesson-running");
+    await idle(page, 240000);
+    const cards = await text(page, "#cards");
+    console.log("   ", cards.replace(/\n+/g, " | "), "· lines:", lines);
+    const takes = +(/(\d+)\s*\n?\s*Изпълнения общо/.exec(cards) || [])[1];
+    check("all lines mastered", new RegExp(`${lines} от ${lines}\\s*\\n?\\s*Овладени`).test(cards));
+    check("no extra repeats (lines × 2 + final)", takes === lines * 2 + 1, String(takes));
+    check("lesson ends with success", /всички редове са чисти/.test(await text(page, "#msg")));
+    await shot(page, "lesson-done");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** A singer who is flat on one note for the first two takes: the line must be repeated and the note named. */
+  async "lesson-flat"() {
+    const { page, errors, close } = await open({ mode: "coach", demo: true });
+    await page.evaluate(() => {
+      window.__robot.rule = (st) => (st.k === 2 && st.take < 2 ? -60 : 0);
+    });
+    await go(page, "#go");
+    await page.waitForFunction(() => /✗/.test(document.getElementById("cv").textContent), null, { timeout: 60000 });
+    const v = await text(page, "#cv");
+    const say = await text(page, "#csay");
+    console.log("   ", v, "|", say.replace(/\n+/g, " | "));
+    check("failed take is reported", /✗/.test(v));
+    check("the flat note is named with its size", /ниско/.test(say) && /\d+ ц/.test(say), say);
+    check("the bad note is outlined on the sheet", (await page.locator("#sheet .badn").count()) >= 1);
+    await shot(page, "lesson-correction");
+    await page.waitForFunction(() => window.psaltika.state().phase === "demo", null, { timeout: 20000 });
+    check("the line is played back before the retry", true);
+    await idle(page, 300000);
+    const cards = await text(page, "#cards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    const takes = +(/(\d+)\s*\n?\s*Изпълнения общо/.exec(cards) || [])[1];
+    const lines = +(/от (\d+)\s*\n?\s*Овладени/.exec(cards) || [])[1];
+    check("the line was repeated (more takes than a clean lesson)", takes > lines * 2 + 1, String(takes));
+    check("in the end every line is mastered", new RegExp(`${lines} от ${lines}\\s*\\n?\\s*Овладени`).test(cards));
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** A singer an octave low: the app must say "octave", not "wrong note". */
+  async "lesson-octave"() {
+    const { page, errors, close } = await open({ mode: "coach", ni: 196 });
+    await page.evaluate(() => {
+      window.__robot.rule = () => -1200;
+    });
+    await go(page, "#go");
+    await page.waitForFunction(() => window.psaltika.state().phase === "sing", null, { timeout: 30000 });
+    await page.waitForTimeout(1200);
+    const live = await text(page, "#nowh");
+    check("live hint says an octave too low", /октава по-ниско/.test(live), live);
+    await shot(page, "octave-live");
+    await page.waitForFunction(() => /✗/.test(document.getElementById("cv").textContent), null, { timeout: 60000 });
+    const say = await text(page, "#csay");
+    console.log("   ", say.replace(/\n+/g, " | "));
+    check("verdict says the whole line is an octave low", /октава/.test(say) && /ниско/.test(say), say);
+    await page.click("#go");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** Nobody sings: the lesson must not count it as mistakes, and must stop. */
+  async "lesson-silent"() {
+    const { page, errors, close } = await open({ mode: "coach" });
+    await page.evaluate(() => {
+      window.__robot.rule = () => null;
+    });
+    await go(page, "#go");
+    await idle(page, 90000);
+    const m = await text(page, "#msg");
+    check("silence stops the lesson with a microphone hint", /Не те чувам/.test(m), m);
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** Note by note, with a singer who lands 35 cents sharp and then corrects. */
+  async step() {
+    const { page, errors, close } = await open({ mode: "step", guide: false });
+    await page.evaluate(() => {
+      let k = -1;
+      let t0 = 0;
+      window.__robot.rule = (st) => {
+        if (st.k !== k) {
+          k = st.k;
+          t0 = performance.now();
+        }
+        return st.k % 3 === 1 && performance.now() - t0 < 450 ? 35 : 0;
+      };
+    });
+    await go(page, "#go");
+    await idle(page, 180000);
+    const cards = await text(page, "#cards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    const direct = +(/(\d+)%\s*\n?\s*Уцелени от първия път/.exec(cards) || [])[1];
+    check("all notes sung", /(\d+) от \1\s*\n?\s*Изпети/.test(cards));
+    check("first-landing misses are counted (≈ two thirds direct)", direct >= 55 && direct <= 80, direct + "%");
+    await shot(page, "step-result");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** Ladder drills: the scale alone, then the long-tone drill with a drifting voice. */
+  async ladder() {
+    const { page, errors, close } = await open();
+    await page.click('#tabs button[data-t="lad"]');
+    await go(page, '[data-drill="solo"]');
+    await page.waitForTimeout(2500);
+    await shot(page, "ladder-running");
+    await idle(page, 120000);
+    let cards = await text(page, "#ldcards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    check("scale alone: 15 of 15 direct", /15 от 15/.test(cards), cards.split("\n")[0]);
+    check("per-note table is filled", !/още не е мерена/.test(await text(page, "#ldtab")));
+    // long tones that sag 40 cents over four seconds
+    await page.evaluate(() => {
+      let k = -1;
+      let t0 = 0;
+      window.__robot.rule = (st) => {
+        if (st.k !== k) {
+          k = st.k;
+          t0 = performance.now();
+        }
+        const s = (performance.now() - t0) / 1000;
+        return s < 1 ? 0 : -Math.min(40, (s - 1) * 13);
+      };
+    });
+    await go(page, '[data-drill="hold"]');
+    await idle(page, 120000);
+    cards = await text(page, "#ldcards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    check("sagging long tones are reported as falling", /Пада към края/.test(cards));
+    await shot(page, "ladder-result");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** Voice tab: a glide over a baritone range must give a sensible Ни; the tuner names the octave. */
+  async voice() {
+    const { page, errors, close } = await open({ ni: 220 });
+    await page.click('#tabs button[data-t="voice"]');
+    await page.evaluate(() => {
+      // A2 … F4, up and down twice in 12 s
+      const lo = Math.log2(98);
+      const hi = Math.log2(349);
+      window.__robot.glide = (t) => 2 ** (lo + (hi - lo) * (0.5 - 0.5 * Math.cos((t * 2 * Math.PI) / 6)));
+    });
+    await page.click("#rgo");
+    await page.waitForTimeout(5000);
+    await shot(page, "voice-measuring");
+    await page.waitForSelector("#useni", { timeout: 30000 });
+    const res = await text(page, "#rres");
+    console.log("   ", res.replace(/\n+/g, " | "));
+    const m = /от.*?\((\d+) полутона\)/.exec(res);
+    check("range ≈ 22 semitones", m && +m[1] >= 20 && +m[1] <= 23, m ? m[1] : res);
+    await page.click("#useni");
+    const ni = await page.evaluate(() => window.psaltika.settings.ni);
+    check("Ни moved into the voice (110–150 Hz)", ni >= 110 && ni <= 150, String(ni));
+    // now hold the upper Ни′ and read the tuner
+    await page.evaluate(() => {
+      const f = window.psaltika.settings.ni * 2;
+      window.__robot.glide = () => f;
+    });
+    await page.waitForTimeout(1500);
+    const o = await text(page, "#tuo");
+    const n = await text(page, "#tun");
+    check("tuner names the note and its octave", /Ни/.test(n) && /горно Ни/.test(o), n + " / " + o);
+    await shot(page, "voice-result");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+
+  /** Phone width: nothing overflows. */
+  async mobile() {
+    const { page, errors, close } = await open({ mode: "coach" }, { width: 390, height: 800 });
+    for (const t of ["ex", "lad", "voice", "set"]) {
+      await page.click(`#tabs button[data-t="${t}"]`);
+      await page.waitForTimeout(150);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(`no sideways scroll on "${t}"`, over <= 1, over + "px");
+      await shot(page, "mobile-" + t);
+    }
+    check("no page errors", errors.length === 0, errors.join(" | "));
+    await close();
+  },
+};
+
+try {
+  for (const [name, fn] of Object.entries(scenarios)) {
+    if (only.length && !only.includes(name)) continue;
+    console.log(name);
+    const t = Date.now();
+    try {
+      await fn();
+    } catch (e) {
+      check(name + " ran to the end", false, String(e).split("\n")[0]);
+    }
+    console.log(`  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+console.log(failures.length ? `\n${failures.length} FAILED: ${failures.join("; ")}` : "\nall checks passed");
+process.exit(failures.length ? 1 : 0);
