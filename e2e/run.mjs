@@ -74,7 +74,7 @@ const scenarios = {
       await page.waitForTimeout(150);
       await shot(page, "tab-" + t);
     }
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -94,7 +94,7 @@ const scenarios = {
     check("clean singer: timing ≥ 90 %", tim >= 90, tim + "%");
     check("no wrong-octave card", !/грешна октава/.test(cards));
     await shot(page, "timed-result");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -113,7 +113,7 @@ const scenarios = {
     check("no extra repeats (lines × 2 + final)", takes === lines * 2 + 1, String(takes));
     check("lesson ends with success", /всички редове са чисти/.test(await text(page, "#msg")));
     await shot(page, "lesson-done");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -141,7 +141,7 @@ const scenarios = {
     const lines = +(/от (\d+)\s*\n?\s*Овладени/.exec(cards) || [])[1];
     check("the line was repeated (more takes than a clean lesson)", takes > lines * 2 + 1, String(takes));
     check("in the end every line is mastered", new RegExp(`${lines} от ${lines}\\s*\\n?\\s*Овладени`).test(cards));
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -162,7 +162,7 @@ const scenarios = {
     console.log("   ", say.replace(/\n+/g, " | "));
     check("verdict says the whole line is an octave low", /октава/.test(say) && /ниско/.test(say), say);
     await page.click("#go");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -176,7 +176,7 @@ const scenarios = {
     await idle(page, 90000);
     const m = await text(page, "#msg");
     check("silence stops the lesson with a microphone hint", /Не те чувам/.test(m), m);
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -202,7 +202,7 @@ const scenarios = {
     check("all notes sung", /(\d+) от \1\s*\n?\s*Изпети/.test(cards));
     check("first-landing misses are counted (≈ two thirds direct)", direct >= 55 && direct <= 80, direct + "%");
     await shot(page, "step-result");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -237,7 +237,7 @@ const scenarios = {
     console.log("   ", cards.replace(/\n+/g, " | "));
     check("sagging long tones are reported as falling", /Пада към края/.test(cards));
     await shot(page, "ladder-result");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -272,7 +272,7 @@ const scenarios = {
     const n = await text(page, "#tun");
     check("tuner names the note and its octave", /Ни/.test(n) && /горно Ни/.test(o), n + " / " + o);
     await shot(page, "voice-result");
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 
@@ -286,7 +286,7 @@ const scenarios = {
       check(`no sideways scroll on "${t}"`, over <= 1, over + "px");
       await shot(page, "mobile-" + t);
     }
-    check("no page errors", errors.length === 0, errors.join(" | "));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
 };

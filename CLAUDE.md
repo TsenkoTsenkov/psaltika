@@ -1,0 +1,39 @@
+# Psaltika: project notes
+
+Practice tool for Byzantine (Eastern Orthodox) chant, Bulgarian UI. Static web app:
+Vite + TypeScript (strict), no framework, no backend.
+
+## Goals set by the owner
+- Teach a beginner not to miss notes: Ни to Ни′ must be perfect, and the singer must
+  always know which octave they are in.
+- Corrections: wrong lines are repeated until clean.
+- Pitch detection must be accurate and fast; the app should advise where Ни belongs for
+  the singer's voice.
+- Hosting: AWS, S3 + CloudFront, owner's own account. Repository is private.
+- Owner's own measured weaknesses: long notes sag (about 50 cents, goal under 15),
+  wobble about 30 cents, Ву and Зо most often wrong. Low male voice, Ни ≈ C♯3.
+
+## Commands
+- `npm run typecheck`, `npm test`, `npm run bench`
+- `npm run build && npm run e2e` (browser tests; `npm run e2e -- <scenario>` for one)
+
+## Domain
+- Degrees: Ни Па Ву Га Ди Ке Зо; degree 0 = Ни, 7 = Ни′, −1 = Зо below. 72 moria per
+  octave; cents = moria × 1200 / 72. Default tolerance 17 cents = 1 moria.
+- Exercises are written in a small sign DSL (`src/core/notation.ts`); `tests/notation.test.ts`
+  checks the parser against the legacy implementation in `docs/legacy-psaltika.html`.
+  Do not edit the legacy file.
+
+## Conventions
+- `src/core` has no DOM access and is what the unit tests cover. UI modules are thin.
+- UI text is Bulgarian, informal singular ("пееш", "дръж"). Code and comments in English.
+- Pitch engine changes must keep `npm run bench` at 0 % octave errors on the standard
+  cases; add a case to `tools/bench-pitch.ts` for any new failure found with a real voice.
+- `infra/headers.json` and the headers in `infra/psaltika.yml` must stay identical
+  (tested); `vite preview` serves the same headers so e2e runs under the production CSP.
+- `window.psaltika.state()` exists for the e2e robot; keep it working when changing takes.
+
+## Known limits
+- Accuracy numbers come from a synthetic voice; no real recordings in the repo yet.
+- Strongly creaky voice can be tracked an octave low.
+- Only Chromium is covered by e2e. Safari and Firefox are untested.
