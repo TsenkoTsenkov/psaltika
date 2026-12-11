@@ -1,0 +1,84 @@
+/**
+ * The singer's range and the base pitch (Ни) that suits it.
+ * Feed it the pitch of a few seconds of singing from the lowest to the highest
+ * comfortable note; it answers where the voice sits and where Ни should be.
+ */
+import { hzToMidi, midiToHz, western } from "./scale";
+
+export interface VoiceRange {
+  lowHz: number;
+  highHz: number;
+  /** Semitones between them. */
+  span: number;
+}
+
+/** Range from tracked pitch: only steady, confident frames count; the extremes are trimmed. */
+export function measureRange(frames: { hz: number; conf: number }[]): VoiceRange | null {
+  const m: number[] = [];
+  for (let i = 2; i < frames.length; i++) {
+    const a = frames[i - 2];
+    const b = frames[i - 1];
+    const c = frames[i];
+    if (a.hz <= 0 || b.hz <= 0 || c.hz <= 0 || c.conf < 0.8) continue;
+    // a held or slowly gliding tone, not a crack or a consonant
+    if (Math.abs(1200 * Math.log2(c.hz / b.hz)) > 40 || Math.abs(1200 * Math.log2(b.hz / a.hz)) > 40) continue;
+    m.push(hzToMidi(c.hz));
+  }
+  if (m.length < 60) return null;
+  m.sort((x, y) => x - y);
+  const lo = m[Math.floor(0.03 * m.length)];
+  const hi = m[Math.floor(0.97 * m.length)];
+  return { lowHz: midiToHz(lo), highHz: midiToHz(hi), span: hi - lo };
+}
+
+const TYPES: [string, number][] = [
+  ["бас", 52],
+  ["баритон", 57],
+  ["тенор", 60],
+  ["алт", 65],
+  ["мецосопран", 69],
+  ["сопран", 72],
+];
+
+export interface NiAdvice {
+  niHz: number;
+  /** "C♯3", "до♯ на малка октава". */
+  letter: string;
+  bg: string;
+  voice: string;
+  /** Plain-language notes and warnings. */
+  notes: string[];
+  /** Does the range hold the whole octave Ни–Ни′, and the notes around it? */
+  fitsOctave: boolean;
+  fitsAll: boolean;
+}
+
+/** Where Ни should be so that Ни–Ни′ (and a little below and above) sits inside the voice. */
+export function adviseNi(r: VoiceRange): NiAdvice {
+  const lo = hzToMidi(r.lowHz);
+  const hi = hzToMidi(r.highHz);
+  const S = hi - lo;
+  const BELOW = 3; // the exercises go down to Ке₋
+  const ABOVE = 14; // and up to Па′
+  let ni: number;
+  const notes: string[] = [];
+  const fitsAll = S >= BELOW + ABOVE;
+  const fitsOctave = S >= 12;
+  if (fitsAll) {
+    // leave more room above than below: the upper notes tire the voice first
+    ni = lo + BELOW + 0.35 * (S - BELOW - ABOVE);
+  } else if (fitsOctave) {
+    ni = lo + 0.5 * (S - 12);
+    notes.push("Октавата Ни–Ни′ се събира, но нотите под Ни (Зо₋, Ке₋) и над Ни′ ще са на ръба на гласа ти. Не ги форсирай.");
+  } else {
+    ni = lo + 1;
+    notes.push(`Измереният обхват е ${S.toFixed(0)} полутона, под една октава. Започни с Ни–Ди и измери пак, след като се разпееш: плъзни гласа от най-ниското до най-високото.`);
+  }
+  ni = Math.round(ni);
+  const center = (lo + hi) / 2;
+  const voice = TYPES.reduce((b, t) => (Math.abs(t[1] - center) < Math.abs(b[1] - center) ? t : b))[0];
+  const niHz = midiToHz(ni);
+  const w = western(niHz);
+  if (niHz < 123) notes.push("Това е ниска основа. Ако на клироса пеете по-високо, попитай учителя кой тон да е Ни.");
+  return { niHz: Math.round(niHz * 10) / 10, letter: w.letter, bg: w.bg, voice, notes, fitsOctave, fitsAll };
+}
