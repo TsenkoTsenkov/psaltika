@@ -6,7 +6,7 @@
  *   - note by note (no time).
  */
 import { mic, MIC_MSG } from "../audio/mic";
-import { click, ctx, heard, hush, tone } from "../audio/synth";
+import { click, ctx, drone, heard, hush, setMuted, tone } from "../audio/synth";
 import { Coach, COACH_DEFAULT } from "../core/coach";
 import { EXERCISES, type Exercise } from "../core/exercises";
 import { martGlyph, measureAt, MODS, neume, noteIndexAt, parse, SIGNS, type Parsed } from "../core/notation";
@@ -331,7 +331,7 @@ function schedule(tk: Take): Sched {
     }
   }
   const end = start + (tk.b1 - tk.b0) * spb;
-  if (S.ison) tone(S.ni, begin, end - begin + 0.3, 0.045);
+  drone(S.ni, begin, end - begin + 0.3, 0.045);
   return { start, end, spb, L0 };
 }
 
@@ -999,6 +999,14 @@ async function scoreFile(fl: File): Promise<void> {
 }
 
 /* ---------- wiring ---------- */
+/** The ison is one setting for the exercise and the ladder; it takes effect at once. */
+export function toggleIson(): void {
+  S.ison = !S.ison;
+  save();
+  syncToggles();
+  if (S.ison && !S.hp) pop("Без слушалки исонът влиза в микрофона и пречи гласът ти да се чува ясно. Сложи слушалки и включи „Слушалки“, или пей без исон.");
+}
+
 export function syncToggles(): void {
   const tg = (id: string, on: boolean, l: string) => {
     $(id).textContent = l + ": " + (on ? "вкл." : "изкл.");
@@ -1006,6 +1014,10 @@ export function syncToggles(): void {
   };
   tg("guide", S.guide, "Водещ глас");
   tg("isonx", S.ison, "Исон");
+  tg("metx", S.metOn, "Метроном");
+  tg("ldison", S.ison, "Исон");
+  setMuted("ison", !S.ison);
+  setMuted("met", !S.metOn);
   tg("names", S.names, "Имена");
   tg("hp", S.hp, "Слушалки");
   $<HTMLInputElement>("bpm").value = String(S.bpm);
@@ -1074,8 +1086,9 @@ export function initExercise(): void {
     syncToggles();
     if (S.guide && !S.hp) pop("Без слушалки водещият глас влиза в микрофона и оценката става по-лесна, отколкото трябва.");
   };
-  $("isonx").onclick = () => {
-    S.ison = !S.ison;
+  $("isonx").onclick = toggleIson;
+  $("metx").onclick = () => {
+    S.metOn = !S.metOn;
     save();
     syncToggles();
   };

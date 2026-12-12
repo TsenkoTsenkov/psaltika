@@ -5,7 +5,7 @@
  * honest measure of whether the note is known, and whether it landed in the wrong octave.
  */
 import { mic, type MicFrame } from "../audio/mic";
-import { ctx, hush, tone } from "../audio/synth";
+import { ctx, drone, hush, tone } from "../audio/synth";
 import { centsOf, degCents, hzOfDeg, nearestDeg } from "../core/scale";
 import { median } from "./dom";
 import { S } from "./state";
@@ -49,7 +49,6 @@ export interface StepOpts {
   holdSec?: number;
   /** After the note is found, measure it for this many seconds (hold drill). */
   sustain?: number;
-  ison?: boolean;
   onNote: (i: number, deg: number) => void;
   onTick: (t: StepTick) => void;
   onResult?: (r: StepResult) => void;
@@ -80,7 +79,8 @@ export class StepRunner {
   start(): void {
     const a = ctx();
     this.alive = true;
-    if (this.o.ison ?? S.ison) tone(S.ni, a.currentTime + 0.05, 1800, 0.04);
+    // heard only while the ison is switched on, so it can be toggled during the drill
+    drone(S.ni, a.currentTime + 0.05, 1800, 0.04);
     mic.onLive = (f) => this.frame(f);
     this.next();
     const loop = () => {

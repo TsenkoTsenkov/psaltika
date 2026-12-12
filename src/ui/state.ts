@@ -20,6 +20,8 @@ export interface Settings {
   /** Headphones. */
   hp: boolean;
   met: "all" | "fade" | "none";
+  /** Metronome clicks heard at all (off: the count-in is only shown). */
+  metOn: boolean;
   mode: "coach" | "time" | "step" | "loop";
   /** Lesson: every note must be within the tolerance (otherwise twice the tolerance passes). */
   strict: boolean;
@@ -41,6 +43,7 @@ export const DEF: Settings = {
   lat: 0,
   hp: false,
   met: "all",
+  metOn: true,
   mode: "coach",
   strict: false,
   passes: 2,
