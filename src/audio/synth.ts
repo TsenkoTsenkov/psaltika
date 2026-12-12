@@ -3,6 +3,35 @@ let ac: AudioContext | null = null;
 let live: AudioScheduledSourceNode[] = [];
 
 /**
+ * The metronome and the ison each go through their own gain, so they can be switched off
+ * at once, even in the middle of a take whose sound is already scheduled.
+ */
+export type Bus = "met" | "ison";
+const muted: Record<Bus, boolean> = { met: false, ison: false };
+const buses: Partial<Record<Bus, GainNode>> = {};
+
+function bus(a: AudioContext, b: Bus): GainNode {
+  let g = buses[b];
+  if (!g) {
+    g = a.createGain();
+    g.gain.value = muted[b] ? 0 : 1;
+    g.connect(a.destination);
+    buses[b] = g;
+  }
+  return g;
+}
+
+export function setMuted(b: Bus, on: boolean): void {
+  muted[b] = on;
+  const g = buses[b];
+  if (g && ac) {
+    const t = ac.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(on ? 0 : 1, t, 0.015);
+  }
+}
+
+/**
  * iOS plays Web Audio in the "ambient" session unless the microphone is open: silent when
  * the ring switch is off, and after the microphone was used it may stay on the earpiece.
  * The ear games and listening to examples use no microphone, so they ask for "playback".
@@ -92,7 +121,7 @@ export function heard(ts?: number): number {
   return a.currentTime - outputLatency();
 }
 
-export function tone(f: number, t0: number, dur: number, gain: number): OscillatorNode {
+export function tone(f: number, t0: number, dur: number, gain: number, via?: Bus): OscillatorNode {
   const a = ctx();
   const o = a.createOscillator();
   const fl = a.createBiquadFilter();
@@ -106,7 +135,7 @@ export function tone(f: number, t0: number, dur: number, gain: number): Oscillat
   g.gain.linearRampToValueAtTime(gain, t0 + 0.03);
   g.gain.setValueAtTime(gain, t0 + Math.max(0.04, dur - 0.05));
   g.gain.linearRampToValueAtTime(0, t0 + dur);
-  o.connect(fl).connect(g).connect(a.destination);
+  o.connect(fl).connect(g).connect(via ? bus(a, via) : a.destination);
   o.start(t0);
   o.stop(t0 + dur + 0.02);
   live.push(o);
@@ -123,10 +152,15 @@ export function click(t0: number, kind: number): void {
   o.frequency.exponentialRampToValueAtTime(kind === 2 ? 784 : 600, t0 + 0.05);
   g.gain.setValueAtTime(kind === 2 ? 0.5 : kind === 1 ? 0.22 : 0.16, t0);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + (kind === 2 ? 0.09 : 0.05));
-  o.connect(g).connect(a.destination);
+  o.connect(g).connect(bus(a, "met"));
   o.start(t0);
   o.stop(t0 + 0.1);
   live.push(o);
+}
+
+/** The ison on Ни: always started, heard only while the ison is switched on (setMuted). */
+export function drone(f: number, t0: number, dur: number, gain: number): OscillatorNode {
+  return tone(f, t0, dur, gain, "ison");
 }
 
 /** Stop everything that is sounding or scheduled. */

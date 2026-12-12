@@ -248,6 +248,12 @@ const scenarios = {
   async ladder() {
     const { page, errors, close } = await open();
     await page.click('#tabs button[data-t="lad"]');
+    // the ison can be switched off in the ladder, and the exercise metronome too
+    const ison0 = await text(page, "#ldison");
+    await page.click("#ldison");
+    check("ladder ison toggles", ison0 !== (await text(page, "#ldison")), ison0 + " → " + (await text(page, "#ldison")));
+    await page.click("#ldison");
+    check("metronome toggle exists", /Метроном: вкл/.test(await text(page, "#metx")));
     await go(page, '[data-drill="solo"]');
     await page.waitForTimeout(2500);
     await shot(page, "ladder-running");

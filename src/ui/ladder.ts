@@ -13,6 +13,7 @@ import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addLadder, LADDER, micOpts, S } from "./state";
 import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
+import { toggleIson } from "./exercise";
 
 interface Drill {
   id: string;
@@ -136,7 +137,6 @@ async function start(d: Drill): Promise<void> {
     guide: d.guide,
     sustain: d.sustain,
     holdSec: d.holdSec,
-    ison: true,
     onNote: (i, deg) => {
       $("ldn").textContent = degName(deg);
       $("ldt").textContent = `${d.n.replace(/^\d+\.\s*/, "")} · нота ${i + 1} от ${degs.length}`;
@@ -262,6 +262,7 @@ export function initLadder(): void {
     if (d) void start(d);
   });
   $("ldstop").onclick = stopLadder;
+  $("ldison").onclick = toggleIson;
   $("ldskip").onclick = () => run?.step.skip();
   $("ldcmp").onclick = compare;
   new ResizeObserver(() => {
