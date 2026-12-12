@@ -33,7 +33,8 @@ export function award(id: string, s: Score): { html: string; a: Award } {
   const extra = a.record && a.prev != null ? ` Нов рекорд (беше ${a.prev}).` : a.prev != null ? ` Рекордът ти е ${a.prev}.` : "";
   const html =
     `<div class="reward s${s.stars}"><div class="stars" aria-label="${s.stars} от 3 звезди">${starText(s.stars)}</div>` +
-    `<div><b>${s.points} точки</b> · +${a.gained} т.${a.levelUp ? " · ново ниво: " + esc(level(PROG.total).name) + "!" : ""}<br><span>${esc(say + extra)}</span></div></div>`;
+    `<div class="pct">${s.points}%</div>` +
+    `<div><b>${s.points} от 100 точки</b> · +${a.gained} т.${a.levelUp ? " · ново ниво: " + esc(level(PROG.total).name) + "!" : ""}<br><span>${esc(say + extra)}</span></div></div>`;
   return { html, a };
 }
 

@@ -121,6 +121,7 @@ const scenarios = {
     const takes = +(/(\d+)\s*\n?\s*Изпълнения общо/.exec(cards) || [])[1];
     check("all lines mastered", new RegExp(`${lines} от ${lines}\\s*\\n?\\s*Овладени`).test(cards));
     check("no extra repeats (lines × 2 + final)", takes === lines * 2 + 1, String(takes));
+    check("lesson shows the mean accuracy of the takes", /(9\d|100)%\s*\n?\s*Средна точност/.test(cards));
     check("lesson ends with success", /всички редове са чисти/.test(await text(page, "#msg")));
     await shot(page, "lesson-done");
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
@@ -151,6 +152,33 @@ const scenarios = {
     const lines = +(/от (\d+)\s*\n?\s*Овладени/.exec(cards) || [])[1];
     check("the line was repeated (more takes than a clean lesson)", takes > lines * 2 + 1, String(takes));
     check("in the end every line is mastered", new RegExp(`${lines} от ${lines}\\s*\\n?\\s*Овладени`).test(cards));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
+  /** The loop: every take gets a percent; a flat take scores lower; stopping shows all takes. */
+  async loop() {
+    const { page, errors, close } = await open({ mode: "loop" });
+    await page.evaluate(() => {
+      window.__robot.rule = (st) => (st.take === 1 ? -40 : 0);
+    });
+    await go(page, "#go");
+    await page.waitForFunction(() => document.querySelectorAll("#cpc b").length >= 2, null, { timeout: 90000 });
+    const chips = (await text(page, "#cpc")).split(/\s+/).filter(Boolean).map((x) => parseInt(x));
+    const v = await text(page, "#cv");
+    console.log("   ", chips.join(" "), "|", v);
+    check("clean first take ≥ 90 %", chips[0] >= 90, chips[0] + "%");
+    check("flat second take scores lower", chips[1] < chips[0] - 15, chips.join(" "));
+    check("the verdict gives the percent and the change", /Точност \d+%/.test(v) && /от предишния/.test(v), v);
+    await shot(page, "loop-running");
+    await page.click("#go");
+    await idle(page, 10000);
+    const cards = await text(page, "#cards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    check("summary shows the best take", /Най-добър опит/.test(cards));
+    check("reward shows a percent", /\d+%/.test(await text(page, "#reward")));
+    check("history has the loop", /цикъл/.test(await text(page, "#hist")));
+    await shot(page, "loop-done");
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },

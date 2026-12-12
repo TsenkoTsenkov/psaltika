@@ -1,6 +1,7 @@
 /**
  * The exercise tab: pick an exercise and sing it
  *   - as a lesson (phrase by phrase, repeated until clean),
+ *   - in a loop (the whole exercise again and again, every take scored in percent),
  *   - in time (the whole exercise at once),
  *   - note by note (no time).
  */
@@ -17,7 +18,7 @@ import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, signed }
 import { drawHand, drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
-import { scoreLesson, scoreSteps, scoreTake, type Score } from "../core/game";
+import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score } from "../core/game";
 import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
 
@@ -41,7 +42,7 @@ interface Sched {
   L0: number;
 }
 interface Run {
-  kind: "time" | "listen" | "step" | "coach";
+  kind: "time" | "listen" | "step" | "coach" | "loop";
   raf: number;
   timer: number;
   take?: { tk: Take; sc: Sched };
@@ -50,6 +51,8 @@ interface Run {
   silent?: number;
   demoNext?: boolean;
   tries?: number;
+  /** Accuracy of every scored take, in percent: per phrase in a lesson (-1 = the final run), or of the loop. */
+  pcts?: Map<number, number[]>;
 }
 
 let cur: Exercise = EXERCISES[0];
@@ -103,7 +106,13 @@ export function idle(): void {
   curItem = -1;
   const first = P.items.find((i) => i.type === "mart");
   $("nowt").textContent =
-    S.mode === "step" ? "Нота по нота: дръж всяка нота, докато светне зелено" : S.mode === "coach" ? "Урок: пееш ред по ред, грешният ред се повтаря" : "Готов";
+    S.mode === "step"
+      ? "Нота по нота: дръж всяка нота, докато светне зелено"
+      : S.mode === "coach"
+        ? "Урок: пееш ред по ред, грешният ред се повтаря"
+        : S.mode === "loop"
+          ? "Цикъл: пееш отново и отново, всеки опит получава процент"
+          : "Готов";
   $("nown").textContent = P.notes.length && first && first.type === "mart" ? degName(first.deg) : "—";
   $("nowh").innerHTML = "&nbsp;";
   $("nowh").className = "h";
@@ -448,9 +457,35 @@ async function startTimed(withMic: boolean): Promise<void> {
 }
 
 /* ---------- the lesson ---------- */
+const pctCls = (p: number): string => (p >= 90 ? "g" : p >= 75 ? "y" : "r");
+
+/** The percent of every take so far, oldest first, the best one marked. */
+function chips(pcts: number[]): string {
+  if (!pcts.length) return "";
+  const best = Math.max(...pcts);
+  const shown = pcts.slice(-16);
+  return (
+    (pcts.length > shown.length ? "<span>…</span>" : "") +
+    shown.map((p, i) => `<b class="${pctCls(p)}${p === best ? " best" : ""}${i === shown.length - 1 ? " last" : ""}" title="Опит ${pcts.length - shown.length + i + 1}">${fmtPct(p)}</b>`).join("")
+  );
+}
+const fmtPct = (p: number): string => Math.round(p) + "%";
+
+/** "Точност 87 % (+9 от предишния) · средно на 8 ц от целта." */
+function takeLine(acc: { pct: number; cents: number | null }, before: number | null): string {
+  const d = before == null ? null : Math.round(acc.pct - before);
+  return (
+    `Точност ${fmtPct(acc.pct)}` +
+    (d == null ? "" : d === 0 ? " (колкото предишния)" : ` (${d > 0 ? "+" : "−"}${Math.abs(d)} от предишния)`) +
+    (acc.cents == null ? "." : ` · средно на ${Math.round(acc.cents)} ц от целта.`)
+  );
+}
+
 function coachPanel(verdict?: { pass: boolean; text: string; say: string[] }): void {
   const c = run?.coach;
   if (!c) return;
+  const key = c.task().kind === "final" ? -1 : c.task().phrase;
+  $("cpc").innerHTML = chips(run?.pcts?.get(key) || []);
   const t = c.task();
   const done = new Set<number>();
   for (let i = 0; i < PH.length; i++) if (c.attempts[i] > 0 && i !== t.phrase && !c.weak.has(i)) done.add(i);
@@ -496,15 +531,21 @@ function coachTake(): void {
         return;
       }
       run.silent = 0;
+      const acc = accuracy(res, S.ptol);
+      const key = t.kind === "final" ? -1 : t.phrase;
+      const list = run.pcts?.get(key) || [];
+      const before = list.length ? list[list.length - 1] : null;
+      list.push(acc.pct);
+      run.pcts?.set(key, list);
       const v = judge(res, { ptol: S.ptol, strict: S.strict });
       const badPhrases = PH.map((p, i) => (v.bad.some((k) => k >= p.k0 && k < p.k1) ? i : -1)).filter((i) => i >= 0);
       const rep = c.report(v.pass, badPhrases);
       focusPhrase(ph.k0, ph.k1, v.bad);
-      $("nowt").textContent = v.pass ? "Чисто" : "Има грешки";
+      $("nowt").textContent = (v.pass ? "Чисто" : "Има грешки") + " · точност " + fmtPct(acc.pct);
       $("nowh").innerHTML = v.pass ? "✓" : "✗";
       $("nowh").className = "h " + (v.pass ? "g" : "r");
       setNeedle($("ndl"), null);
-      coachPanel({ pass: v.pass, text: rep.text, say: v.say });
+      coachPanel({ pass: v.pass, text: takeLine(acc, before) + " " + rep.text, say: v.say });
       if (rep.action === "done") {
         finishCoach(t.kind === "final" ? res : null);
         return;
@@ -529,11 +570,12 @@ async function startCoach(): Promise<void> {
   $("res").classList.add("hide");
   renderSheet();
   listen();
-  run = { kind: "coach", raf: 0, timer: 0, coach: new Coach(PH.length, { ...COACH_DEFAULT, passes: S.passes }), tries: 0 };
+  run = { kind: "coach", raf: 0, timer: 0, coach: new Coach(PH.length, { ...COACH_DEFAULT, passes: S.passes }), tries: 0, pcts: new Map() };
   setBusy("■ Край на урока");
   $("coach").classList.remove("hide");
   $("cv").textContent = "";
   $("csay").innerHTML = "";
+  $("cpc").innerHTML = "";
   $("skip").classList.remove("hide");
   $("again").classList.remove("hide");
   if (!S.hp && S.guide) pop("Без слушалки водещият глас и исонът влизат в микрофона. За точна оценка сложи слушалки и включи „Слушалки“.");
@@ -544,6 +586,9 @@ function finishCoach(finalRes: NoteResult[] | null): void {
   const c = run?.coach;
   if (!c) return;
   const tries = run?.tries || 0;
+  const pctsOf = run?.pcts || new Map<number, number[]>();
+  const all = [...pctsOf.values()].flat();
+  const avg = all.length ? mean(all) : null;
   stop(false);
   const weak = [...c.weak].sort((a, b) => a - b);
   const first = c.attempts.filter((a) => a <= S.passes).length;
@@ -552,16 +597,21 @@ function finishCoach(finalRes: NoteResult[] | null): void {
     [String(tries), "Изпълнения общо", ""],
     [first + " от " + PH.length, "Редове без нито една грешка", first === PH.length ? "g" : "y"],
   ];
+  if (avg != null) cards.splice(1, 0, [fmtPct(avg), "Средна точност на опитите", pctCls(avg)]);
   if (weak.length) cards.push([weak.map((i) => i + 1).join(", "), "Слаби редове: започни с тях следващия път", "r"]);
-  $("cards").innerHTML = cards.map(([v, l, k]) => `<div class="card"><div class="v ${k}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
-  reward(scoreLesson(c.attempts, S.passes, c.weak));
-  $("byh").innerHTML = '<tr><th class="tl">Ред</th><th class="tl">Ноти</th><th>Изпълнения</th><th class="tl">Оценка</th></tr>';
+  $("cards").innerHTML = cardHtml(cards);
+  // half for how the lesson went (repeats, weak lines), half for how close the takes were
+  const ls = scoreLesson(c.attempts, S.passes, c.weak);
+  reward(avg == null ? ls : score(0.5 * ls.points + 0.5 * avg));
+  $("byh").innerHTML = '<tr><th class="tl">Ред</th><th class="tl">Ноти</th><th>Изпълнения</th><th class="tl">Точност по опити</th><th class="tl">Оценка</th></tr>';
   $("by").innerHTML = PH.map((p, i) => {
     const names = P.notes.slice(p.k0, p.k1).map((n) => degName(n.deg));
     const txt = names.length > 9 ? names.slice(0, 4).join(" ") + " … " + names.slice(-3).join(" ") : names.join(" ");
     const a = c.attempts[i];
     const v = c.weak.has(i) ? ["слабо място", "r"] : a <= S.passes ? ["чисто от първия път", "g"] : ["овладяно с повторения", "y"];
-    return `<tr><td class="tl">${i + 1}</td><td class="tl">${esc(txt)}</td><td>${a}</td><td class="tl ${v[1]}">${v[0]}</td></tr>`;
+    const pl = pctsOf.get(i) || [];
+    const pc = pl.length ? pl.map(fmtPct).join(" → ") : "—";
+    return `<tr><td class="tl">${i + 1}</td><td class="tl">${esc(txt)}</td><td>${a}</td><td class="tl">${pc}</td><td class="tl ${v[1]}">${v[0]}</td></tr>`;
   }).join("");
   $("bybox").querySelector("h3")!.textContent = "По редове";
   $("worstbox").classList.add("hide");
@@ -578,6 +628,113 @@ function finishCoach(finalRes: NoteResult[] | null): void {
   });
   renderHist();
   msg(weak.length ? "Урокът свърши. Останаха слаби редове: " + weak.map((i) => i + 1).join(", ") + "." : "Урокът свърши: всички редове са чисти.", "msg", !weak.length);
+}
+
+/* ---------- in a loop: the whole exercise again and again, every take scored ---------- */
+function loopPanel(verdict?: { pass: boolean; text: string; say: string[] }): void {
+  const ps = run?.pcts?.get(-1) || [];
+  const tr = trend(ps);
+  $("cst").textContent =
+    `Цикъл · опит ${ps.length + (verdict ? 0 : 1)}` +
+    (ps.length ? ` · най-добър ${fmtPct(Math.max(...ps))} · среден ${fmtPct(mean(ps))}` : "") +
+    (tr == null || Math.abs(tr) < 1 ? "" : tr > 0 ? ` · подобряваш се (+${Math.round(tr)})` : ` · отслабваш (−${Math.round(-tr)}), почини си`);
+  $("cpr").innerHTML = "";
+  $("cpc").innerHTML = chips(ps);
+  if (verdict) {
+    $("cv").textContent = (verdict.pass ? "✓ " : "✗ ") + verdict.text;
+    $("cv").className = "v " + (verdict.pass ? "g" : "r");
+    $("csay").innerHTML = verdict.say.map((s) => `<li>${esc(s)}</li>`).join("");
+  }
+}
+
+function loopTake(): void {
+  if (!run || run.kind !== "loop") return;
+  loopPanel();
+  unfocus();
+  const tk: Take = { b0: 0, b1: P.total, k0: 0, k1: P.notes.length, bpm: S.bpm, guide: S.guide, met: S.met, mic: true, cue: true, countIn: true };
+  playTake(tk, () => {
+    if (!run || run.kind !== "loop") return;
+    const res = scoreNotes(frames, P.notes, scoreCfg());
+    last = res;
+    paintDots();
+    drawRoll(null);
+    if (res.every((r) => r.status === "missing")) {
+      run.silent = (run.silent || 0) + 1;
+      if (run.silent >= 2) {
+        finishLoop();
+        msg("Не те чувам. Провери дали лентата за сила на микрофона мърда, после започни пак.");
+        return;
+      }
+      loopPanel({ pass: false, text: "Не те чух. Пей по-близо до микрофона.", say: [] });
+      run.timer = window.setTimeout(loopTake, 2200);
+      return;
+    }
+    run.silent = 0;
+    run.tries = (run.tries || 0) + 1;
+    const acc = accuracy(res, S.ptol);
+    const ps = run.pcts!.get(-1)!;
+    const before = ps.length ? ps[ps.length - 1] : null;
+    const best = ps.length ? Math.max(...ps) : null;
+    ps.push(acc.pct);
+    const v = judge(res, { ptol: S.ptol, strict: S.strict });
+    focusPhrase(0, P.notes.length, v.bad);
+    $("nowt").textContent = "Опит " + ps.length + " · точност " + fmtPct(acc.pct);
+    $("nowh").innerHTML = fmtPct(acc.pct);
+    $("nowh").className = "h " + pctCls(acc.pct);
+    setNeedle($("ndl"), null);
+    const rec = best != null && acc.pct > best ? " Най-добрият ти опит досега!" : "";
+    loopPanel({ pass: v.pass, text: takeLine(acc, before) + rec + " Следва нов опит, спри с ■.", say: v.say });
+    run.timer = window.setTimeout(loopTake, 2600 + 900 * Math.min(3, v.say.length));
+  });
+}
+
+async function startLoop(): Promise<void> {
+  if (!(await startMic())) return;
+  last = null;
+  frames = [];
+  $("res").classList.add("hide");
+  renderSheet();
+  listen();
+  run = { kind: "loop", raf: 0, timer: 0, tries: 0, pcts: new Map([[-1, []]]) };
+  setBusy("■ Спри цикъла");
+  $("coach").classList.remove("hide");
+  $("cv").textContent = "";
+  $("csay").innerHTML = "";
+  $("again").classList.remove("hide");
+  if (!S.hp && S.guide) pop("Без слушалки водещият глас и исонът влизат в микрофона. За точна оценка сложи слушалки и включи „Слушалки“.");
+  loopTake();
+}
+
+/** The loop ends when the singer stops it: points for the best take, the list of all takes. */
+function finishLoop(): void {
+  const ps = run?.pcts?.get(-1) || [];
+  stop(false);
+  if (!ps.length) {
+    $("coach").classList.add("hide");
+    return;
+  }
+  const best = Math.max(...ps);
+  const tr = trend(ps);
+  const cards: [string, string, string][] = [
+    [String(ps.length), "Опита", ""],
+    [fmtPct(best), "Най-добър опит (№ " + (ps.indexOf(best) + 1) + ")", pctCls(best)],
+    [fmtPct(mean(ps)), "Средна точност", pctCls(mean(ps))],
+    [fmtPct(ps[ps.length - 1]), "Последен опит", pctCls(ps[ps.length - 1])],
+  ];
+  if (ps.length > 1) cards.push(["±" + Math.round(sdev(ps)), "Разлика между опитите (процента)", sdev(ps) <= 5 ? "g" : "y"]);
+  if (tr != null) cards.push([(tr >= 0 ? "+" : "−") + Math.abs(Math.round(tr)), tr >= 1 ? "Подобрение към края" : tr <= -1 ? "Спад към края" : "Без промяна към края", tr >= 1 ? "g" : tr <= -1 ? "y" : ""]);
+  $("cards").innerHTML = cardHtml(cards);
+  reward(score(best));
+  $("bybox").querySelector("h3")!.textContent = "По опити";
+  $("byh").innerHTML = '<tr><th>Опит</th><th class="tl">Точност</th><th></th></tr>';
+  $("by").innerHTML = ps
+    .map((p, i) => `<tr><td>${i + 1}</td><td class="tl ${pctCls(p)}">${p.toFixed(1)}%</td><td class="tl"><span class="pbar"><i class="${pctCls(p)}" style="width:${p.toFixed(1)}%"></i></span></td></tr>`)
+    .join("");
+  $("worstbox").classList.add("hide");
+  $("res").classList.remove("hide");
+  addHist(cur.id, { d: Date.now(), mode: `цикъл, ${ps.length} оп.`, bpm: S.bpm, p: Math.round(best), pm: null, t: null, tm: null });
+  renderHist();
+  msg(`Цикълът свърши: ${ps.length} ${ps.length === 1 ? "опит" : "опита"}, най-добрият ${fmtPct(best)}.`, "msg", best >= 90);
 }
 
 /* ---------- note by note ---------- */
@@ -652,7 +809,7 @@ export function stop(aborted: boolean): void {
   mic.stop();
   resetButtons();
   unfocus();
-  if (r.kind === "coach" && aborted) $("coach").classList.add("hide");
+  if ((r.kind === "coach" || r.kind === "loop") && aborted) $("coach").classList.add("hide");
   idle();
 }
 
@@ -689,6 +846,7 @@ function renderResult(res: NoteResult[], mode: string): void {
     return;
   }
   const pp = Math.round((100 * pok) / sung.length);
+  const acc = accuracy(res, S.ptol);
   const tp = Math.round((100 * tok) / Math.max(1, ons.length));
   const mp = mean(pe);
   const mo = mean(oe);
@@ -697,6 +855,7 @@ function renderResult(res: NoteResult[], mode: string): void {
   const drifts = res.filter((r) => r.drift != null).map((r) => r.drift as number);
   const cards: [string, string, string][] = [
     [sung.length + " от " + res.length, "Изпети ноти", sung.length >= 0.9 * res.length ? "g" : "y"],
+    [acc.pct.toFixed(1) + "%", "Точност" + (acc.cents == null ? "" : " · средно на " + Math.round(acc.cents) + " ц от целта"), pctCls(acc.pct)],
     [pp + "%", "Точна височина (±" + S.ptol + " ц)", pp >= 80 ? "g" : pp >= 55 ? "y" : "r"],
     [signed(mp, " ц"), mp > 5 ? "Средно малко високо" : mp < -5 ? "Средно малко ниско" : "Средно на място", Math.abs(mp) <= S.ptol ? "g" : "y"],
     ["±" + Math.round(sdev(pe)) + " ц", "Разсейване на височината", sdev(pe) <= S.ptol ? "g" : sdev(pe) <= 2 * S.ptol ? "y" : "r"],
@@ -713,7 +872,7 @@ function renderResult(res: NoteResult[], mode: string): void {
     ["±" + Math.round(sdev(oe)) + " ms", "Разсейване на ритъма", sdev(oe) <= S.ttol ? "g" : "y"],
   );
   $("cards").innerHTML = cardHtml(cards);
-  reward(mode === "запис" ? null : scoreTake(pp, tp));
+  reward(mode === "запис" ? null : scoreTake(acc.pct, ons.length ? tp : null));
   const by: Record<number, number[]> = {};
   for (const r of inOct) (by[mod7(r.deg)] = by[mod7(r.deg)] || []).push(r.perr as number);
   $("bybox").querySelector("h3")!.textContent = "По ноти";
@@ -857,10 +1016,11 @@ export function syncToggles(): void {
 export function initExercise(): void {
   $("go").onclick = () => {
     if (run) {
-      stop(run.kind !== "step");
+      if (run.kind === "loop") finishLoop();
+      else stop(run.kind !== "step");
       return;
     }
-    void (S.mode === "step" ? startStep() : S.mode === "coach" ? startCoach() : startTimed(true));
+    void (S.mode === "step" ? startStep() : S.mode === "coach" ? startCoach() : S.mode === "loop" ? startLoop() : startTimed(true));
   };
   $("listen").onclick = () => {
     if (!run) void startTimed(false);
@@ -880,12 +1040,12 @@ export function initExercise(): void {
     }
   };
   $("again").onclick = () => {
-    if (!run || !run.coach) return;
+    if (!run || (!run.coach && run.kind !== "loop")) return;
     cancelAnimationFrame(run.raf);
     clearTimeout(run.timer);
     hush();
     run.take = undefined;
-    run.timer = window.setTimeout(coachTake, 300);
+    run.timer = window.setTimeout(run.coach ? coachTake : loopTake, 300);
   };
   $("sheet").addEventListener("click", (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>(".sg");

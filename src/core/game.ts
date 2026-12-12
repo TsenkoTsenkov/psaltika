@@ -54,6 +54,60 @@ export function scoreSteps(res: StepLike[], tol: number): Score {
   return score((100 * sum) / res.length);
 }
 
+/** What accuracy() needs of a scored note (a NoteResult fits). */
+export interface NoteLike {
+  status: "ok" | "near" | "off" | "wrong" | "octave" | "missing";
+  perr: number | null;
+  wobble: number | null;
+  drift: number | null;
+}
+
+export interface Accuracy {
+  /** 0–100, one decimal: how close the take was, note by note. */
+  pct: number;
+  /** Mean absolute error of the notes sung in the right octave, cents; null when none. */
+  cents: number | null;
+}
+
+/**
+ * A finer measure than "in tolerance or not": every note earns credit by how close it was.
+ * Dead on = 1, at the tolerance 0.9, then down in a straight line to 0 at four tolerances.
+ * The right note in the wrong octave 0.2, another note or nothing 0. A long note loses up
+ * to a quarter of its credit for wobble above 12 cents and drift above 15 cents.
+ */
+export function accuracy(res: NoteLike[], tol: number): Accuracy {
+  if (!res.length) return { pct: 0, cents: null };
+  let sum = 0;
+  const errs: number[] = [];
+  for (const r of res) {
+    if (r.perr == null || r.status === "missing" || r.status === "wrong") continue;
+    if (r.status === "octave") {
+      sum += 0.2;
+      continue;
+    }
+    const e = Math.abs(r.perr);
+    errs.push(e);
+    let v = e <= tol ? 1 - (0.1 * e) / tol : Math.max(0, 0.9 * (1 - (e - tol) / (3 * tol)));
+    if (r.wobble != null && r.drift != null) {
+      const over = Math.max(0, r.wobble - 12) / 24 + Math.max(0, Math.abs(r.drift) - 15) / 45;
+      v *= 1 - Math.min(1, over) / 4;
+    }
+    sum += v;
+  }
+  return {
+    pct: Math.round((1000 * sum) / res.length) / 10,
+    cents: errs.length ? Math.round((10 * errs.reduce((a, b) => a + b, 0)) / errs.length) / 10 : null,
+  };
+}
+
+/** Where a list of scores is going: the mean of the last three against the three before. */
+export function trend(pcts: number[]): number | null {
+  if (pcts.length < 4) return null;
+  const m = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const n = Math.min(3, Math.floor(pcts.length / 2));
+  return Math.round(10 * (m(pcts.slice(-n)) - m(pcts.slice(-2 * n, -n)))) / 10;
+}
+
 /** A timed take: exact pitch counts most, being on time the rest. */
 export function scoreTake(pitchPct: number, timePct: number | null): Score {
   return score(timePct == null ? pitchPct : 0.75 * pitchPct + 0.25 * timePct);
