@@ -84,6 +84,13 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 .coach .pr i{flex:1 1 18px;max-width:46px;height:8px;border-radius:4px;background:var(--line)}
 .coach .pr i.done{background:var(--ok)}.coach .pr i.cur{background:var(--gold)}.coach .pr i.weak{background:var(--red)}
 .coach ul{margin:6px 0 0;padding-left:20px;font-size:15px}
+.coach .pc{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 6px;font-size:13px}
+.coach .pc:empty{display:none}
+.coach .pc b{padding:2px 7px;border-radius:9px;background:var(--line);font-variant-numeric:tabular-nums}
+.coach .pc b.g{color:var(--ok)}.coach .pc b.y{color:var(--warn)}.coach .pc b.r{color:var(--red)}
+.coach .pc b.best{outline:2px solid var(--gold)}.coach .pc b.last{font-size:15px}
+.pbar{display:inline-block;width:160px;max-width:40vw;height:8px;border-radius:4px;background:var(--line);vertical-align:middle;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--red)}.pbar i.g{background:var(--ok)}.pbar i.y{background:var(--warn)}
 .coach .v{font-weight:700}.coach .v.g{color:var(--ok)}.coach .v.r{color:var(--red)}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:12px;margin:12px 0}
 .split .lad{position:sticky;top:12px;align-self:start;height:min(560px,calc(100vh - 24px))}
@@ -109,6 +116,7 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 .reward .stars{font-size:30px;letter-spacing:2px;color:var(--gold);line-height:1;white-space:nowrap}
 .reward.s0 .stars{color:var(--line)}
 .reward span{color:var(--mut);font-size:14px}
+.reward .pct{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
 .badge.st{background:color-mix(in srgb,var(--gold) 20%,transparent);color:var(--gold)}
 .guide{background:var(--card);border-radius:12px;padding:4px 16px;font-size:15px}
 .guide li{margin:4px 0}

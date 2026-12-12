@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { noteQuestions, Staircase } from "../src/core/ear";
-import { addRun, emptyProgress, level, scoreLesson, scoreSteps, scoreTake, scoreThreshold, starsOf, streak } from "../src/core/game";
+import { accuracy, addRun, emptyProgress, level, scoreLesson, scoreSteps, scoreTake, scoreThreshold, starsOf, streak, trend } from "../src/core/game";
 import { degCents, SCALES } from "../src/core/scale";
 import { lowDrill, lowGoal } from "../src/core/range";
 
@@ -101,5 +101,34 @@ describe("low-voice drill", () => {
   });
   it("steps down three notes at a time and comes back to Ни", () => {
     expect(lowDrill(-2)).toEqual([2, 1, 0, 1, 0, -1, 0, -1, -2, -1, 0]);
+  });
+});
+
+describe("accuracy in percent", () => {
+  const n = (status: "ok" | "near" | "off" | "wrong" | "octave" | "missing", perr: number | null, wobble: number | null = null, drift: number | null = null) => ({ status, perr, wobble, drift });
+  it("dead on is 100, at the tolerance 90, four tolerances 0", () => {
+    expect(accuracy([n("ok", 0)], 17).pct).toBe(100);
+    expect(accuracy([n("ok", 17)], 17).pct).toBe(90);
+    expect(accuracy([n("off", -68)], 17).pct).toBe(0);
+    expect(accuracy([n("near", 34)], 17).pct).toBe(60);
+  });
+  it("tells takes apart that are all inside the tolerance", () => {
+    const a = accuracy([n("ok", 3), n("ok", -4)], 17).pct;
+    const b = accuracy([n("ok", 14), n("ok", -15)], 17).pct;
+    expect(a).toBeGreaterThan(b);
+    expect(a).toBeGreaterThan(97);
+  });
+  it("octave, wrong and missing notes; mean error over the notes in the right octave", () => {
+    const r = accuracy([n("ok", 0), n("octave", 3), n("wrong", 190), n("missing", null)], 17);
+    expect(r.pct).toBe(30);
+    expect(r.cents).toBe(0);
+  });
+  it("a sagging long note loses credit", () => {
+    expect(accuracy([n("ok", 0, 8, -50)], 17).pct).toBeLessThan(85);
+    expect(accuracy([n("ok", 0, 8, -10)], 17).pct).toBe(100);
+  });
+  it("trend compares the last three takes with the three before", () => {
+    expect(trend([50, 60, 70])).toBeNull();
+    expect(trend([60, 60, 60, 80, 80, 80])).toBe(20);
   });
 });

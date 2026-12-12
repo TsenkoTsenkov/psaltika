@@ -20,7 +20,7 @@ export interface Settings {
   /** Headphones. */
   hp: boolean;
   met: "all" | "fade" | "none";
-  mode: "coach" | "time" | "step";
+  mode: "coach" | "time" | "step" | "loop";
   /** Lesson: every note must be within the tolerance (otherwise twice the tolerance passes). */
   strict: boolean;
   /** Lesson: clean takes in a row needed to move on. */

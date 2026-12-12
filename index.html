@@ -25,7 +25,7 @@
 <section id="t-ex">
   <div class="row">
     <div style="flex:3 1 220px"><label for="pick">Упражнение</label><select id="pick"></select></div>
-    <div><label for="mode">Режим</label><select id="mode"><option value="coach">Урок с поправки</option><option value="time">В такт, цялото</option><option value="step">Нота по нота (без време)</option></select></div>
+    <div><label for="mode">Режим</label><select id="mode"><option value="coach">Урок с поправки</option><option value="loop">В цикъл, с оценка на всеки опит</option><option value="time">В такт, цялото</option><option value="step">Нота по нота (без време)</option></select></div>
     <div style="flex:0 1 110px"><label for="bpm">Темпо</label><input id="bpm" type="number" min="30" max="160" step="2"></div>
     <div><label for="met">Метроном</label><select id="met"><option value="all">през цялото време</option><option value="fade">спира след 2 такта</option><option value="none">само отброяване</option></select></div>
     <div><label for="nisel">Височина на Ни</label><select id="nisel"></select></div>
@@ -53,6 +53,7 @@
   <div class="coach hide" id="coach">
     <div class="st" id="cst"></div>
     <div class="pr" id="cpr"></div>
+    <div class="pc" id="cpc" aria-label="Точност на опитите"></div>
     <div class="v" id="cv"></div>
     <ul id="csay"></ul>
   </div>
