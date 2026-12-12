@@ -5,7 +5,7 @@
  *   - in time (the whole exercise at once),
  *   - note by note (no time).
  */
-import { mic, MIC_MSG } from "../audio/mic";
+import { mic, MIC_LOST, MIC_MSG } from "../audio/mic";
 import { click, ctx, drone, heard, hush, setMuted, tone } from "../audio/synth";
 import { Coach, COACH_DEFAULT, type CoachSnap } from "../core/coach";
 import { EXERCISES, type Exercise } from "../core/exercises";
@@ -14,7 +14,7 @@ import { phrases, type Phrase } from "../core/phrases";
 import { PitchEngine } from "../core/pitch/engine";
 import { centsOf, degCents, degName, hzOfDeg, mod7, NAMES } from "../core/scale";
 import { align, judge, scoreNotes, type Frame, type NoteResult } from "../core/scoring";
-import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, signed } from "./dom";
+import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, setHtml, setText, signed } from "./dom";
 import { drawHand, drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
@@ -40,6 +40,8 @@ interface Sched {
   end: number;
   spb: number;
   L0: number;
+  /** Beats of count-in. */
+  count: number;
 }
 interface Run {
   kind: "time" | "listen" | "step" | "coach" | "loop";
@@ -79,8 +81,14 @@ export function fillPick(): void {
   if (allEx().some((e) => e.id === v)) sel.value = v;
 }
 
-export function select(): void {
+/** Stop whatever runs, including a start still waiting for the microphone. */
+function halt(): void {
   if (run) stop(true);
+  else if (starting) mic.stop();
+}
+
+export function select(): void {
+  halt();
   cur = allEx().find((e) => e.id === $<HTMLSelectElement>("pick").value) || EXERCISES[0];
   LS.set("last", cur.id);
   P = parse(cur.s);
@@ -178,7 +186,11 @@ function setCur(i: number): void {
   el.classList.add("cur");
   const sh = $("sheet");
   const top = el.offsetTop - sh.offsetTop;
-  if (top < sh.scrollTop + 10 || top > sh.scrollTop + sh.clientHeight - 110) sh.scrollTop = Math.max(0, top - 70);
+  if (top < sh.scrollTop + 10 || top > sh.scrollTop + sh.clientHeight - 110) {
+    // glide to the next line instead of jumping, unless the singer asked for less motion
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sh.scrollTo({ top: Math.max(0, top - 70), behavior: calm ? "auto" : "smooth" });
+  }
 }
 
 /* ---------- the roll: targets and the traced voice ---------- */
@@ -333,7 +345,7 @@ function schedule(tk: Take): Sched {
   }
   const end = start + (tk.b1 - tk.b0) * spb;
   drone(S.ni, begin, end - begin + 0.3, 0.045);
-  return { start, end, spb, L0 };
+  return { start, end, spb, L0, count };
 }
 
 function playTake(tk: Take, onEnd: () => void): void {
@@ -364,15 +376,15 @@ function playTake(tk: Take, onEnd: () => void): void {
         setNeedle($("ndl"), h.needle);
         if (ts - lastHint > 120) {
           lastHint = ts;
-          $("nowh").innerHTML = h.text;
-          $("nowh").className = "h " + h.cls;
+          setHtml($("nowh"), h.text, "h " + h.cls);
         }
       }
     }
     if (b < tk.b0) {
       const cb = (((b - tk.b0) % sc.L0) + sc.L0) % sc.L0;
-      $("nowt").textContent = tk.countIn && tn >= sc.start - (sc.L0 <= 2 ? sc.L0 * 2 : sc.L0) * sc.spb ? "Отброяване" : "Чуй началния тон";
-      $("nown").textContent = tk.countIn ? String(Math.floor(cb) + 1) : degName(P.notes[tk.k0].deg);
+      const counting = tk.countIn && tn >= sc.start - sc.count * sc.spb;
+      setText($("nowt"), counting ? "Отброяване" : tk.cue ? "Чуй началния тон" : "Приготви се");
+      setText($("nown"), counting ? String(Math.floor(cb) + 1) : degName(P.notes[tk.k0].deg));
       setCur(-1);
       drawHand($<HTMLCanvasElement>("hand"), sc.L0, cb, true);
       target = P.notes[tk.k0].deg;
@@ -380,8 +392,8 @@ function playTake(tk: Take, onEnd: () => void): void {
       const m = measureAt(P, b);
       const n = P.notes[Math.max(tk.k0, noteIndexAt(P, b))];
       const it = P.items[n.item];
-      $("nowt").textContent = `Удар ${Math.floor(b - m.start) + 1} от ${Math.round(m.len)} · ${it.type === "sign" ? SIGNS[it.key].n : ""}`;
-      $("nown").textContent = degName(n.deg);
+      setText($("nowt"), `${tk.mic ? "" : "Слушай · "}Удар ${Math.floor(b - m.start) + 1} от ${Math.round(m.len)}${it.type === "sign" ? " · " + SIGNS[it.key].n : ""}`);
+      setText($("nown"), degName(n.deg));
       setCur(n.item);
       drawHand($<HTMLCanvasElement>("hand"), m.len, b - m.start, true);
     }
@@ -417,18 +429,37 @@ function setBusy(label: string): void {
   $<HTMLButtonElement>("listen").disabled = true;
 }
 
+/** A start is waiting for the microphone: further clicks on "Пей" are ignored meanwhile. */
+let starting = false;
+
 async function startMic(): Promise<boolean> {
+  if (starting || run) return false;
   msg("");
   colours();
   ctx(true);
   const [lo, hi] = ladRange();
+  starting = true;
+  const label = $("go").textContent;
+  $("go").textContent = "… микрофонът";
+  $<HTMLButtonElement>("go").disabled = true;
+  let ok = false;
   try {
-    await mic.start(micOpts(lo - 2, hi + 2));
+    ok = await mic.start(micOpts(lo - 2, hi + 2));
   } catch {
     msg(MIC_MSG);
-    return false;
+  } finally {
+    starting = false;
+    $("go").textContent = label;
+    $<HTMLButtonElement>("go").disabled = false;
   }
-  return true;
+  // the microphone can disappear in the middle (unplugged, another app took it)
+  if (ok)
+    mic.onLost = () => {
+      if (!run) return;
+      stop(true);
+      msg(MIC_LOST);
+    };
+  return ok;
 }
 
 /* ---------- in time, the whole exercise ---------- */
@@ -570,7 +601,6 @@ function coachTake(): void {
       for (const r of res) last[r.k] = r;
       paintDots();
       drawRoll(null, t.kind === "final" ? undefined : { b0: ph.b0, b1: ph.b1 });
-      run.tries = (run.tries || 0) + 1;
       // nobody sang: do not count it against the singer
       if (res.every((r) => r.status === "missing")) {
         run.silent = (run.silent || 0) + 1;
@@ -584,6 +614,7 @@ function coachTake(): void {
         return;
       }
       run.silent = 0;
+      run.tries = (run.tries || 0) + 1;
       const acc = accuracy(res, S.ptol);
       const key = t.kind === "final" ? -1 : t.phrase;
       const list = run.pcts?.get(key) || [];
@@ -633,6 +664,7 @@ async function startCoach(from?: Saved): Promise<void> {
   $("csay").innerHTML = "";
   $("cpc").innerHTML = "";
   $("skip").classList.remove("hide");
+  $("again").textContent = "Пак този ред";
   $("again").classList.remove("hide");
   if (!S.hp && S.guide) pop("Без слушалки водещият глас и исонът влизат в микрофона. За точна оценка сложи слушалки и включи „Слушалки“.");
   coachTake();
@@ -761,6 +793,7 @@ async function startLoop(from?: Saved): Promise<void> {
   $("coach").classList.remove("hide");
   $("cv").textContent = "";
   $("csay").innerHTML = "";
+  $("again").textContent = "Отначало";
   $("again").classList.remove("hide");
   if (!S.hp && S.guide) pop("Без слушалки водещият глас и исонът влизат в микрофона. За точна оценка сложи слушалки и включи „Слушалки“.");
   loopTake();
@@ -1089,6 +1122,7 @@ export function syncToggles(): void {
 
 export function initExercise(): void {
   $("go").onclick = () => {
+    if (starting) return;
     if (run) {
       if (run.kind === "loop") finishLoop();
       else stop(run.kind !== "step");
@@ -1097,10 +1131,10 @@ export function initExercise(): void {
     void (S.mode === "step" ? startStep() : S.mode === "coach" ? startCoach() : S.mode === "loop" ? startLoop() : startTimed(true));
   };
   $("listen").onclick = () => {
-    if (!run) void startTimed(false);
+    if (!run && !starting) void startTimed(false);
   };
   $("resume").onclick = () => {
-    const s = run ? null : savedProgress();
+    const s = run || starting ? null : savedProgress();
     if (s) void (s.kind === "coach" ? startCoach(s) : startLoop(s));
   };
   $("skip").onclick = () => {
@@ -1136,7 +1170,8 @@ export function initExercise(): void {
     for (const c of it.mods) if (MODS[c]) t += " " + MODS[c].n + ": " + MODS[c].t;
     t += " → " + it.notes.map((k) => degName(P.notes[k].deg) + " (" + Math.round(P.notes[k].beats * 100) / 100 + " уд.)").join(", ");
     pop(t);
-    if (!run) {
+    if (!run && !starting) {
+      hush();
       const t0 = ctx(true).currentTime + 0.05;
       it.notes.forEach((k, j) => tone(hz(P.notes[k].deg), t0 + j * 0.5, 0.45, 0.12));
     }
@@ -1190,7 +1225,7 @@ export function initExercise(): void {
     save();
   };
   $<HTMLSelectElement>("mode").onchange = (e) => {
-    if (run) stop(true);
+    halt();
     S.mode = (e.target as HTMLSelectElement).value as typeof S.mode;
     save();
     idle();

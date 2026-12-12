@@ -42,6 +42,11 @@ Vite + TypeScript (strict), no framework, no backend.
 - `infra/headers.json` and the headers in `infra/psaltika.yml` must stay identical
   (tested); `vite preview` serves the same headers so e2e runs under the production CSP.
 - `window.psaltika.state()` exists for the e2e robot; keep it working when changing takes.
+- `mic.start()` resolves `false` when it was overtaken (stopped, started again, tab left while
+  the permission prompt was open): callers return quietly. Every tab guards its start button
+  while the microphone opens; `e2e races` checks that no microphone stays on.
+- Code that runs every animation frame writes the DOM only through `setText`/`setHtml` and
+  reads sizes only through `boxSize`/`fit` (cached), never `clientWidth` directly.
 
 ## AWS access from a cloud session
 - Hosting: CloudFormation stack `psaltika` in `eu-central-1` (template `infra/psaltika.yml`).

@@ -18,6 +18,7 @@ nav button.act{color:var(--ink);border-bottom-color:var(--red)}
 button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
 button{font-weight:600;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;transition:background .15s,transform .08s}
 button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:default;transform:none}
 button.pri{background:var(--red);border-color:var(--red);color:#fff}
 button.on{background:color-mix(in srgb,var(--gold) 22%,var(--card));border-color:var(--gold)}
 select,input,textarea{min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);width:100%}
