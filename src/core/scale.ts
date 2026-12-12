@@ -94,6 +94,32 @@ const W_OCT: Record<number, string> = {
 export const hzToMidi = (hz: number): number => 69 + 12 * Math.log2(hz / 440);
 export const midiToHz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 
+/**
+ * Fixed heights for Ни to choose from and try: piano semitones from a low bass to a
+ * soprano. The label names the voice the height usually suits.
+ */
+export const NI_PRESETS: { midi: number; voice: string }[] = [
+  { midi: 45, voice: "бас" },
+  { midi: 46, voice: "" },
+  { midi: 47, voice: "баритон" },
+  { midi: 48, voice: "" },
+  { midi: 49, voice: "по подразбиране" },
+  { midi: 50, voice: "тенор" },
+  { midi: 51, voice: "" },
+  { midi: 52, voice: "висок тенор" },
+  { midi: 57, voice: "алт, детски" },
+  { midi: 59, voice: "" },
+  { midi: 60, voice: "сопран" },
+  { midi: 62, voice: "" },
+];
+
+/** The preset Ни closest to hz, if hz is within 10 cents of it. */
+export function niPresetOf(hz: number): number | null {
+  const m = hzToMidi(hz);
+  const p = NI_PRESETS.find((x) => Math.abs(x.midi - m) < 0.1);
+  return p ? p.midi : null;
+}
+
 /** Western (piano) name of a frequency, for orientation: "C♯3", "до♯ на малка октава". */
 export function western(hz: number): { letter: string; bg: string; cents: number; midi: number } {
   const m = hzToMidi(hz);
