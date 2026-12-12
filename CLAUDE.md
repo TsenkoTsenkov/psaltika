@@ -17,6 +17,16 @@ Vite + TypeScript (strict), no framework, no backend.
 - `npm run typecheck`, `npm test`, `npm run bench`
 - `npm run build && npm run e2e` (browser tests; `npm run e2e -- <scenario>` for one)
 
+## Merging and publishing
+- Standing instruction from the owner: Claude merges its own pull requests without asking.
+  Open the PR, wait until CI is green on the current head and there is no merge conflict,
+  mark it ready for review if it is a draft, then merge it into `main` (merge commit).
+- A push to `main` publishes the site: the Deploy workflow builds and uploads to S3 +
+  CloudFront. After merging, check that the Deploy run for the merge commit succeeded and
+  tell the owner; if it fails, fix it in a new PR.
+- Do not merge when CI is red, when a reviewer asked for changes, or when the owner said
+  to wait for that PR.
+
 ## Domain
 - Degrees: Ни Па Ву Га Ди Ке Зо; degree 0 = Ни, 7 = Ни′, −1 = Зо below. 72 moria per
   octave; cents = moria × 1200 / 72. Default tolerance 17 cents = 1 moria.
