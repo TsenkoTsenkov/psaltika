@@ -82,3 +82,16 @@ export function adviseNi(r: VoiceRange): NiAdvice {
   if (niHz < 123) notes.push("Това е ниска основа. Ако на клироса пеете по-високо, попитай учителя кой тон да е Ни.");
   return { niHz: Math.round(niHz * 10) / 10, letter: w.letter, bg: w.bg, voice, notes, fitsOctave, fitsAll };
 }
+
+/** The low-voice drill aims one note below the lowest note reached so far (start: Ке₋). */
+export function lowGoal(low: number | null): number {
+  return low == null ? -2 : Math.max(-7, Math.min(-1, low - 1));
+}
+
+/** Three-note steps down, Ву Па Ни, Па Ни Зо₋, … to the goal, then back to Ни. */
+export function lowDrill(goal: number): number[] {
+  const out: number[] = [];
+  for (let s = 0; s >= goal; s--) out.push(s + 2, s + 1, s);
+  for (let d = goal + 1; d <= 0; d++) out.push(d);
+  return out;
+}

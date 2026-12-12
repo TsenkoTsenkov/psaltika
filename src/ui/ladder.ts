@@ -3,12 +3,15 @@
  * knowing which octave the voice is in.
  */
 import { MIC_MSG, mic } from "../audio/mic";
-import { ctx } from "../audio/synth";
-import { degName, mod7, NAMES, octaveLabel } from "../core/scale";
+import { ctx, hush, tone } from "../audio/synth";
+import { scoreSteps } from "../core/game";
+import { lowDrill, lowGoal } from "../core/range";
+import { degName, hzOfDeg, mod7, NAMES, octaveLabel } from "../core/scale";
 import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addLadder, LADDER, micOpts, S } from "./state";
+import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
 
 interface Drill {
@@ -74,6 +77,7 @@ const DRILLS: Drill[] = [
   { id: "rand", n: "6. Изпей нотата", t: "Приложението казва нота от Ни до Ни′ на случаен ред, ти я пееш без помощ. 10 ноти.", degs: () => shuffled(10, 0, 7), guide: false, lo: -1, hi: 8 },
   { id: "weak", n: "7. Слабите ми ноти", t: "Нотите, които според измерванията ти бягат най-много, заедно със съседите им.", degs: weakDrill, guide: false, lo: -1, hi: 8 },
   { id: "wide", n: "8. Под Ни и над Ни′", t: "Ни, Зо₋, Ке₋, Ни, после Ни′, Па′, Ни′. За края на гласа: излизаш от основната октава и се връщаш.", degs: () => [0, -1, -2, -1, 0, 4, 7, 8, 7, 4, 0], guide: true, lo: -3, hi: 9 },
+  { id: "low", n: "9. Слизане към ниските ноти", t: "По три ноти надолу: Ву Па Ни, Па Ни Зо₋, Ни Зо₋ Ке₋… Пей тихо и отпуснато, без да натискаш. Всеки път приложението пробва с една нота под рекорда ти. Ако не стигаш, „Пропусни нотата“.", degs: () => lowDrill(lowGoal(PROG.low)), guide: true, lo: -6, hi: 3 },
 ];
 
 let run: { step: StepRunner; d: Drill } | null = null;
@@ -88,7 +92,9 @@ function view(target: number | null, voice: number | null, d?: Drill): void {
 export function renderLadder(): void {
   const weak = new Set(weakDegrees());
   $("drills").innerHTML = DRILLS.map((d) => {
-    const extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
+    let extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
+    if (d.id === "low" && PROG.low != null) extra += `<span class="badge">рекорд ${esc(degName(PROG.low))}</span>`;
+    if (bestText("lad:" + d.id)) extra += `<span class="badge st">${bestText("lad:" + d.id)}</span>`;
     return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(d.t)}</p><button data-drill="${d.id}" class="pri">● Започни</button></div>`;
   }).join("");
   $("ldtab").innerHTML = UP.map((d) => {
@@ -171,7 +177,32 @@ async function start(d: Drill): Promise<void> {
   step.start();
 }
 
+let lastRes: StepResult[] = [];
+
+/** Play the worst first landings as they were sung, each followed by the right note. */
+function compare(): void {
+  const bad = lastRes
+    .filter((r) => !r.skipped && r.first != null && (r.octave || Math.abs(r.first) > S.ptol))
+    .sort((a, b) => Math.abs(b.first as number) + 300 * Math.abs(b.octave) - (Math.abs(a.first as number) + 300 * Math.abs(a.octave)))
+    .slice(0, 4);
+  if (!bad.length) {
+    msg("Нямаше нота, която да кацне встрани: няма какво да се сравнява.", "ldmsg", true);
+    return;
+  }
+  hush();
+  const a = ctx();
+  let t = a.currentTime + 0.1;
+  for (const r of bad) {
+    const right = hzOfDeg(r.deg, S.ni, S.steps);
+    tone(right * 2 ** (((r.first as number) + 1200 * r.octave) / 1200), t, 0.9, 0.11);
+    tone(right, t + 1.05, 1.1, 0.11);
+    t += 2.6;
+  }
+  msg("Свири: " + bad.map((r) => degName(r.deg) + " (твоето, после вярното)").join(", ") + ".", "ldmsg", true);
+}
+
 function results(res: StepResult[], d: Drill): void {
+  lastRes = res;
   const ok = res.filter((r) => !r.skipped && r.first != null);
   if (!ok.length) return;
   const inOct = ok.filter((r) => !r.octave);
@@ -202,7 +233,20 @@ function results(res: StepResult[], d: Drill): void {
     .slice(0, 3);
   if (worst.length) cards.push([worst.map((x) => NAMES[x.k] + " " + signed(x.m)).join(", "), "Ноти, които кацат встрани (цента)", "y"]);
   $("ldcards").innerHTML = cards.map(([v, l, c]) => `<div class="card"><div class="v ${c}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  $("ldreward").innerHTML = award("lad:" + d.id, scoreSteps(res, S.ptol)).html;
   $("ldres").classList.remove("hide");
+  if (d.id === "low") {
+    const reached = ok.filter((r) => !r.octave).map((r) => r.deg);
+    const lowest = reached.length ? Math.min(...reached) : null;
+    if (lowest != null && setLow(lowest)) {
+      msg(`Нов най-нисък тон: ${degName(lowest)}. Следващия път пробваме ${degName(lowGoal(lowest))}.`, "ldmsg", true);
+      return;
+    }
+    if (lowest != null) {
+      msg(`Стигна до ${degName(lowest)}. Не бързай: по-добре чисто и отпуснато, отколкото ниско и насила.`, "ldmsg");
+      return;
+    }
+  }
   const clean = direct === res.length && !octs;
   msg(clean ? "Чисто минаване: всяка нота от първия път." : d.guide ? "Повтори упражнението, докато всички ноти станат от първия път, после мини на следващото." : "Повтори го. Целта е всяка нота да каца точно още от първия път.", "ldmsg", clean);
 }
@@ -219,6 +263,7 @@ export function initLadder(): void {
   });
   $("ldstop").onclick = stopLadder;
   $("ldskip").onclick = () => run?.step.skip();
+  $("ldcmp").onclick = compare;
   new ResizeObserver(() => {
     if (!run) view(null, null);
   }).observe($("ladcv"));

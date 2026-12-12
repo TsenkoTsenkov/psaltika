@@ -11,10 +11,12 @@
 <div class="wrap">
 <h1>Псалтика: упражнения</h1>
 <p class="sub">Четене на невми с тактуване. Пееш, а приложението слуша, казва къде грешиш и те връща на реда, докато стане чисто.</p>
+<div class="game" id="game"></div>
 <nav id="tabs">
   <button data-t="ex" class="act">Упражнение</button>
   <button data-t="lad">Стълбица</button>
   <button data-t="voice">Глас</button>
+  <button data-t="ear">Слух</button>
   <button data-t="tap">Тактуване</button>
   <button data-t="signs">Знаци</button>
   <button data-t="set">Настройки</button>
@@ -59,6 +61,7 @@
   <p class="hint">Правоъгълниците са целта, а линията е гласът ти (зелено = точно). Жълтите вертикални линии са първият удар на такта.</p>
   <div id="res" class="hide">
     <h2>Резултат</h2>
+    <div id="reward"></div>
     <div class="cards" id="cards"></div>
     <div id="bybox"><h3>По ноти</h3>
     <div class="scroll"><table><thead id="byh"></thead><tbody id="by"></tbody></table></div></div>
@@ -87,7 +90,9 @@
       <div class="drills" id="drills"></div>
       <div id="ldres" class="hide">
         <h3>Резултат</h3>
+        <div id="ldreward"></div>
         <div class="cards" id="ldcards"></div>
+        <div class="ctl"><button id="ldcmp">▶ Чуй разликата: твоето, после вярното</button></div>
       </div>
       <h3>Как стоят нотите ти</h3>
       <div class="scroll"><table><thead><tr><th class="tl">Нота</th><th>Опити</th><th>Първо попадение</th><th>Разсейване</th><th>Друга октава</th><th class="tl">Оценка</th></tr></thead><tbody id="ldtab"></tbody></table></div>
@@ -116,9 +121,40 @@
       <div class="ctl"><button class="pri" id="rgo">● Измери обхвата (12 s)</button></div>
       <div class="rangebar"><canvas id="rcv"></canvas></div>
       <div id="rres"></div>
+      <h2>Как да тренираш гласа и слуха</h2>
+      <div class="guide">
+        <p><b>Всеки ден по 15–20 минути</b> е по-добре от час веднъж седмично. Гласът и слухът се учат с повторение, както с учителя си „Ни“ много пъти.</p>
+        <ol>
+          <li><b>Разпяване, 3 мин.</b> Тихо мучене („ммм“) с плъзгане надолу и нагоре, без да форсираш. После „ву-у-у“ на удобен тон.</li>
+          <li><b>Слух, 3 мин.</b> Раздел „Слух“: „По-високо или по-ниско?“ и „Коя нота е?“. Първо се учиш да чуваш, после да пееш.</li>
+          <li><b>Дълъг тон, 3 мин.</b> „Стълбица“ → „Дълъг тон“. Тонът да не пада към края.</li>
+          <li><b>Слизане надолу, 3 мин.</b> „Стълбица“ → „Слизане към ниските ноти“. Всеки път приложението пробва с една нота по-ниско от рекорда ти.</li>
+          <li><b>Стълбица и упражнение, 5+ мин.</b> Стълбица сам, после урок с поправки.</li>
+        </ol>
+        <p><b>Ниските ноти (Зо₋, Ке₋) се учат.</b> Не натискай гърлото надолу и не издишвай силно. Пей по-тихо, отпусни челюстта, пей на „о“ или „у“ и мисли тона „напред в устата“, не „долу в гърдите“. Ниските тонове идват по-лесно след разпяване, не на студен глас. Ако заболи или задращи, спри за днес. Когато рекордът ти стигне Ке₋ два-три дни подред, измери обхвата отново: приложението може да предложи по-ниско Ни.</p>
+        <p><b>Да се чуваш:</b> пей с едното ухо леко запушено с длан, така чуваш собствения си глас по-ясно. Записвай се с телефона и после сравнявай с водещия глас. В „Стълбица“ след всяко упражнение има бутон „Чуй разликата“: пуска как си кацнал на нотата и после как трябва да звучи.</p>
+      </div>
     </div>
     <div class="lad"><canvas id="tulad"></canvas></div>
   </div>
+</section>
+
+<section id="t-ear" class="hide">
+  <p class="sub">Слух без пеене. Който чува малка разлика, чува и собствената си грешка. Отговаряш с бутоните, приложението свири.</p>
+  <div class="drills" id="eargames">
+    <div class="drill"><b>По-високо или по-ниско?<span class="badge" id="earb-pitch"></span></b><p>Два тона един след друг. Второто по-високо ли е, или по-ниско? Разликата се смалява, докато стане трудно: така се мери колко фино чуваш. Цел: под 17 цента (1 мория).</p><button data-ear="pitch" class="pri">● Започни</button></div>
+    <div class="drill"><b>Коя нота е?<span class="badge" id="earb-note"></span></b><p>Чуваш Ни, после една нота от Ни до Ни′. Познай коя е. Ако сгрешиш, чуваш твоя отговор и после вярната нота.</p><button data-ear="note" class="pri">● Започни</button></div>
+  </div>
+  <div id="earbox" class="hide">
+    <div class="now" style="height:auto;padding:16px">
+      <div class="t" id="eart"></div>
+      <div class="n" id="earq">—</div>
+      <div class="h" id="earh">&nbsp;</div>
+    </div>
+    <div class="ctl" id="earbtns"></div>
+    <div class="ctl"><button id="earstop">■ Спри</button></div>
+  </div>
+  <div id="earres"></div>
 </section>
 
 <section id="t-tap" class="hide">
@@ -169,7 +205,7 @@
 <section id="t-set" class="hide">
   <div class="row">
     <div><label for="ni">Ни (Hz). 138.6 = C♯3. В раздел „Глас“ можеш да го измериш</label><input id="ni" type="number" step="0.1" min="60" max="400"></div>
-    <div><label for="preset">Звукоред</label><select id="preset"><option value="12,10,8,12,12,10,8">Диатоничен 12-10-8-12-12-10-8</option><option value="8,14,8,12,8,14,8">Мек хроматичен 8-14-8-12-8-14-8</option><option value="custom">Собствен</option></select></div>
+    <div><label for="preset">Звукоред</label><select id="preset"></select></div>
   </div>
   <label style="margin-top:12px">Стъпки в мории (сбор 72): Ни→Па, Па→Ву, Ву→Га, Га→Ди, Ди→Ке, Ке→Зо, Зо→Ни′</label>
   <div class="steps7" id="steps"></div><p class="hint" id="sum"></p>

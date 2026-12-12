@@ -1,6 +1,6 @@
 /** The settings tab, and the singer's own exercises. */
 import { parse } from "../core/notation";
-import { western } from "../core/scale";
+import { SCALES, western } from "../core/scale";
 import { $, msg } from "./dom";
 import { currentExercise, fillPick, select, syncToggles } from "./exercise";
 import { CUSTOM, resetSettings, S, save, saveCustom, type Settings } from "./state";
@@ -15,6 +15,10 @@ export function syncForm(): void {
   $<HTMLSelectElement>("demo").value = S.demo ? "1" : "0";
   const key = S.steps.join(",");
   const preset = $<HTMLSelectElement>("preset");
+  if (!preset.options.length) {
+    preset.innerHTML =
+      SCALES.map((x) => `<option value="${x.steps.join(",")}">${x.n}: ${x.steps.join("-")}</option>`).join("") + '<option value="custom">Собствен</option>';
+  }
   preset.value = [...preset.options].some((o) => o.value === key) ? key : "custom";
   $("steps").innerHTML = S.steps.map((s, i) => `<input type="number" min="1" max="30" value="${s}" data-i="${i}" aria-label="стъпка ${i + 1}">`).join("");
   const sum = S.steps.reduce((a, b) => a + b, 0);

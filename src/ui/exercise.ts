@@ -17,6 +17,8 @@ import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, signed }
 import { drawHand, drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
+import { scoreLesson, scoreSteps, scoreTake, type Score } from "../core/game";
+import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
 
 interface Take {
@@ -69,7 +71,7 @@ export function fillPick(): void {
   const sel = $<HTMLSelectElement>("pick");
   const v = sel.value || LS.get("last", "");
   sel.innerHTML = allEx()
-    .map((e) => `<option value="${esc(e.id)}">${esc(e.n)}${e.custom ? " (собствено)" : ""}</option>`)
+    .map((e) => `<option value="${esc(e.id)}">${esc(e.n)}${e.custom ? " (собствено)" : ""}${bestText("ex:" + e.id) ? " " + bestText("ex:" + e.id) : ""}</option>`)
     .join("");
   if (allEx().some((e) => e.id === v)) sel.value = v;
 }
@@ -552,6 +554,7 @@ function finishCoach(finalRes: NoteResult[] | null): void {
   ];
   if (weak.length) cards.push([weak.map((i) => i + 1).join(", "), "Слаби редове: започни с тях следващия път", "r"]);
   $("cards").innerHTML = cards.map(([v, l, k]) => `<div class="card"><div class="v ${k}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  reward(scoreLesson(c.attempts, S.passes, c.weak));
   $("byh").innerHTML = '<tr><th class="tl">Ред</th><th class="tl">Ноти</th><th>Изпълнения</th><th class="tl">Оценка</th></tr>';
   $("by").innerHTML = PH.map((p, i) => {
     const names = P.notes.slice(p.k0, p.k1).map((n) => degName(n.deg));
@@ -654,6 +657,16 @@ export function stop(aborted: boolean): void {
 }
 
 /* ---------- results ---------- */
+/** Points and stars for the run just finished, shown above the result cards. */
+function reward(s: Score | null): void {
+  if (!s) {
+    $("reward").innerHTML = "";
+    return;
+  }
+  $("reward").innerHTML = award("ex:" + cur.id, s).html;
+  fillPick();
+}
+
 const cardHtml = (cards: [string, string, string][]): string => cards.map(([v, l, c]) => `<div class="card"><div class="v ${c}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
 
 function whatSung(r: NoteResult): string {
@@ -700,6 +713,7 @@ function renderResult(res: NoteResult[], mode: string): void {
     ["±" + Math.round(sdev(oe)) + " ms", "Разсейване на ритъма", sdev(oe) <= S.ttol ? "g" : "y"],
   );
   $("cards").innerHTML = cardHtml(cards);
+  reward(mode === "запис" ? null : scoreTake(pp, tp));
   const by: Record<number, number[]> = {};
   for (const r of inOct) (by[mod7(r.deg)] = by[mod7(r.deg)] || []).push(r.perr as number);
   $("bybox").querySelector("h3")!.textContent = "По ноти";
@@ -745,6 +759,7 @@ function renderStep(done: StepResult[]): void {
   ];
   if (octs) cards.push([String(octs), "Започнати в грешна октава", "r"]);
   $("cards").innerHTML = cardHtml(cards);
+  reward(scoreSteps(done, S.ptol));
   const by: Record<number, StepResult[]> = {};
   for (const d of ok.filter((x) => !x.octave)) (by[mod7(d.deg)] = by[mod7(d.deg)] || []).push(d);
   $("bybox").querySelector("h3")!.textContent = "По ноти";

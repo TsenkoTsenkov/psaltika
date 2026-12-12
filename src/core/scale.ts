@@ -6,6 +6,24 @@ export const NAMES = ["Ни", "Па", "Ву", "Га", "Ди", "Ке", "Зо"] as
 export type Steps = number[];
 export const DIATONIC: Steps = [12, 10, 8, 12, 12, 10, 8];
 
+/**
+ * The scales of the Patriarchal Commission (1881), all written from Ни to Ни′ so that the
+ * same degree names keep their place. The chromatic and enharmonic ones are usually sung
+ * from another base (2nd mode on Ди, 6th on Па, 3rd on Га); the moria between the
+ * degrees are what matters here.
+ */
+export interface ScaleDef {
+  id: string;
+  n: string;
+  steps: Steps;
+}
+export const SCALES: ScaleDef[] = [
+  { id: "diatonic", n: "Диатоничен (1, 4, 5, 8 глас)", steps: DIATONIC },
+  { id: "soft", n: "Мек хроматичен (2 глас)", steps: [8, 14, 8, 12, 8, 14, 8] },
+  { id: "hard", n: "Твърд хроматичен (6 глас)", steps: [4, 6, 20, 4, 12, 6, 20] },
+  { id: "enh", n: "Енхармоничен (3 глас, Зо с ифеса)", steps: [12, 12, 6, 12, 12, 6, 12] },
+];
+
 export const mod7 = (d: number): number => ((d % 7) + 7) % 7;
 export const octaveOf = (d: number): number => Math.floor(d / 7);
 
