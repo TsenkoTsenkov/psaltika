@@ -155,7 +155,9 @@ export function initEar(): void {
   });
   $("earbtns").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
-    if (b) answer(b.dataset.a as string);
+    if (!b) return;
+    ctx(); // resume the sound inside the tap: the next question plays from a timer
+    answer(b.dataset.a as string);
   });
   $("earstop").onclick = stopEar;
 }

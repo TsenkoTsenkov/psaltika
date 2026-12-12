@@ -2,12 +2,75 @@
 let ac: AudioContext | null = null;
 let live: AudioScheduledSourceNode[] = [];
 
+/**
+ * iOS plays Web Audio in the "ambient" session unless the microphone is open: silent when
+ * the ring switch is off, and after the microphone was used it may stay on the earpiece.
+ * The ear games and listening to examples use no microphone, so they ask for "playback".
+ */
+type SessionKind = "playback" | "play-and-record";
+interface AudioSessionLike {
+  type: string;
+}
+const session = (): AudioSessionLike | undefined => (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession;
+let micOpen = false;
+let silent: HTMLAudioElement | null = null;
+
+function setSession(kind: SessionKind): void {
+  const s = session();
+  if (s) {
+    try {
+      if (s.type !== kind) s.type = kind;
+    } catch {
+      /* not allowed here */
+    }
+    return;
+  }
+  // older iOS: a playing <audio> element moves the page into the playback session
+  if (kind === "playback" && /iP(hone|ad|od)/.test(navigator.userAgent)) {
+    if (!silent) {
+      silent = new Audio(URL.createObjectURL(silentWav()));
+      silent.loop = true;
+      silent.setAttribute("playsinline", "");
+    }
+    void silent.play().catch(() => undefined);
+  } else if (silent) silent.pause();
+}
+
+/** Half a second of silence, 8 kHz mono 8-bit. */
+function silentWav(): Blob {
+  const n = 4000;
+  const b = new DataView(new ArrayBuffer(44 + n));
+  const w = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF");
+  b.setUint32(4, 36 + n, true);
+  w(8, "WAVEfmt ");
+  b.setUint32(16, 16, true);
+  b.setUint16(20, 1, true);
+  b.setUint16(22, 1, true);
+  b.setUint32(24, 8000, true);
+  b.setUint32(28, 8000, true);
+  b.setUint16(32, 1, true);
+  b.setUint16(34, 8, true);
+  w(36, "data");
+  b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);
+  return new Blob([b.buffer], { type: "audio/wav" });
+}
+
+/** The microphone opens (true) or closes (false): switch the audio session to match. */
+export function micSession(open: boolean): void {
+  micOpen = open;
+  setSession(open ? "play-and-record" : "playback");
+}
+
 export function ctx(): AudioContext {
   if (!ac) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     ac = new AC({ latencyHint: "interactive" });
   }
-  if (ac.state === "suspended") void ac.resume();
+  if (!micOpen) setSession("playback");
+  // Safari reports "interrupted" after a call or a locked screen; resume from any non-running state
+  if (ac.state !== "running" && ac.state !== "closed") void ac.resume().catch(() => undefined);
   return ac;
 }
 
