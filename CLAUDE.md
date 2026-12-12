@@ -38,6 +38,10 @@ Vite + TypeScript (strict), no framework, no backend.
   Bucket name and distribution id are stack outputs: read them with
   `aws cloudformation describe-stacks --stack-name psaltika`; do not write them into the repo.
   The account's GitHub OIDC provider already exists (`CreateGitHubOidcProvider=false`).
+- The deploy role trusts GitHub's subject with immutable ids:
+  `repo:OWNER@OWNER_ID/NAME@REPO_ID:ref:refs/heads/main` (template parameters
+  `GitHubOwnerId`, `GitHubRepoId`). The name-only form is refused with "Not authorized to
+  perform sts:AssumeRoleWithWebIdentity"; CloudTrail shows the subject that was sent.
 - No keys are stored. The owner signs in through a link:
   1. Install AWS CLI v2 if missing (zip from `awscli.amazonaws.com`).
   2. The environment sets placeholder `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`; they
