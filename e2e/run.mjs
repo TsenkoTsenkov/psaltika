@@ -387,6 +387,35 @@ const scenarios = {
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
+
+  /** A release published while the page is open is noticed: a banner while in front, a reload on return. */
+  async update() {
+    const c = await browser.newContext({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });
+    const page = await c.newPage();
+    await page.clock.install();
+    let released = false;
+    await page.route(URL, async (route) => {
+      const r = await route.fetch();
+      const body = (await r.text()).replace(/(assets\/index-)[\w-]+\.js/, released ? "$1NEXT.js" : "$&");
+      await route.fulfill({ response: r, body });
+    });
+    await page.goto(URL);
+    await page.waitForFunction(() => !!window.psaltika);
+    let loads = 0;
+    page.on("load", () => loads++);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.runFor(10 * 60 * 1000 + 100);
+    await page.waitForTimeout(300);
+    check("same release: no banner, no reload", loads === 0 && (await page.locator("#update").count()) === 0);
+    released = true;
+    await page.clock.runFor(10 * 60 * 1000 + 100);
+    await page.locator("#update").waitFor({ timeout: 3000 }).catch(() => {});
+    check("new release: banner offered", (await page.locator("#update").count()) === 1);
+    const reloaded = page.waitForEvent("load", { timeout: 5000 }).then(() => true, () => false);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    check("new release: reload on return to the page", await reloaded);
+    await c.close();
+  },
 };
 
 try {

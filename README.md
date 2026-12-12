@@ -117,6 +117,12 @@ keys are stored anywhere.
 3. Every push to `main` now builds, tests and publishes (`.github/workflows/deploy.yml`).
    To publish by hand: `npm run build && infra/publish.sh <bucket> <distribution-id>`.
 
+   A release needs no hard reload. `index.html` is revalidated on every visit, each
+   publish clears the whole CloudFront cache (`/*`) and waits for that to finish, and the
+   files of earlier releases stay for 30 days so that an open tab keeps working. A page
+   that is already open checks for a new release: it reloads when you come back to the
+   tab, or shows an «Обнови» button if you are using it.
+
 The stack `psaltika` is deployed in `eu-central-1` and serves the app at
 <https://d1upmu6t905jws.cloudfront.net>. The browser tests can be pointed at it:
 

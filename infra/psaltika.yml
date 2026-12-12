@@ -196,7 +196,7 @@ Resources:
                 Action: [s3:PutObject, s3:DeleteObject]
                 Resource: !Sub "${SiteBucket.Arn}/*"
               - Effect: Allow
-                Action: cloudfront:CreateInvalidation
+                Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
                 Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
 
 Outputs:

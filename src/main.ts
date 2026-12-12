@@ -11,6 +11,7 @@ import { initTap, showTap, stopTap } from "./ui/tap";
 import { initVoice, showVoice, stopVoice } from "./ui/voice";
 import { initEar, renderEarBadges, stopEar } from "./ui/ear";
 import { renderBar } from "./ui/game";
+import { initUpdate } from "./ui/update";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
@@ -60,6 +61,8 @@ if (document.fonts && document.fonts.ready) {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopAll();
 });
+
+initUpdate();
 
 // a small window for automated checks
 (window as unknown as { psaltika: unknown }).psaltika = {
