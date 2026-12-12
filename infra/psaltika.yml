@@ -8,6 +8,18 @@ Parameters:
     Type: String
     Default: TsenkoTsenkov/psaltika
     Description: owner/name of the repository allowed to deploy.
+  GitHubOwnerId:
+    Type: String
+    Default: "36740575"
+    AllowedPattern: "[0-9]+"
+    Description: >-
+      Numeric id of the repository owner. GitHub puts it in the identity token
+      (gh api repos/OWNER/NAME --jq .owner.id).
+  GitHubRepoId:
+    Type: String
+    Default: "1493219855"
+    AllowedPattern: "[0-9]+"
+    Description: Numeric id of the repository (gh api repos/OWNER/NAME --jq .id).
   GitHubBranch:
     Type: String
     Default: main
@@ -167,7 +179,11 @@ Resources:
             Condition:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubRepo}:ref:refs/heads/${GitHubBranch}"
+                # GitHub's subject carries the immutable ids: repo:OWNER@OWNER_ID/NAME@REPO_ID:ref:refs/heads/BRANCH
+                "token.actions.githubusercontent.com:sub": !Sub
+                  - "repo:${Owner}@${GitHubOwnerId}/${Name}@${GitHubRepoId}:ref:refs/heads/${GitHubBranch}"
+                  - Owner: !Select [0, !Split ["/", !Ref GitHubRepo]]
+                    Name: !Select [1, !Split ["/", !Ref GitHubRepo]]
       Policies:
         - PolicyName: publish
           PolicyDocument:
