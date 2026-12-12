@@ -1,11 +1,31 @@
 /** The settings tab, and the singer's own exercises. */
 import { parse } from "../core/notation";
-import { SCALES, western } from "../core/scale";
+import { midiToHz, NI_PRESETS, niPresetOf, SCALES, western } from "../core/scale";
+import { ctx, tone } from "../audio/synth";
 import { $, msg } from "./dom";
-import { currentExercise, fillPick, select, syncToggles } from "./exercise";
+import { currentExercise, exerciseBusy, fillPick, idle, select, stop, syncToggles } from "./exercise";
 import { CUSTOM, resetSettings, S, save, saveCustom, type Settings } from "./state";
 
+const NI_SELECTS = ["nisel", "nisel2"];
+
+/** Fixed heights for Ни, in the exercise tab and in the settings. */
+function syncNi(): void {
+  const m = niPresetOf(S.ni);
+  for (const id of NI_SELECTS) {
+    const el = $<HTMLSelectElement>(id);
+    if (!el.options.length) {
+      el.innerHTML =
+        NI_PRESETS.map((p) => {
+          const hz = midiToHz(p.midi);
+          return `<option value="${p.midi}">Ни = ${western(hz).letter}${p.voice ? " · " + p.voice : ""} (${hz.toFixed(1)} Hz)</option>`;
+        }).join("") + '<option value="custom">Собствена височина</option>';
+    }
+    el.value = m == null ? "custom" : String(m);
+  }
+}
+
 export function syncForm(): void {
+  syncNi();
   $<HTMLInputElement>("ni").value = String(S.ni);
   $<HTMLInputElement>("ptol").value = String(S.ptol);
   $<HTMLInputElement>("ttol").value = String(S.ttol);
@@ -37,6 +57,20 @@ export function initSettings(): void {
     };
   };
   num("ni", "ni", 60, 400);
+  for (const id of NI_SELECTS) {
+    $<HTMLSelectElement>(id).onchange = (e) => {
+      const v = (e.target as HTMLSelectElement).value;
+      if (v === "custom") return syncForm();
+      if (exerciseBusy()) stop(true);
+      S.ni = Math.round(midiToHz(+v) * 100) / 100;
+      save();
+      syncForm();
+      idle();
+      // let the singer hear the new Ни at once
+      const a = ctx();
+      tone(S.ni, a.currentTime + 0.05, 1.2, 0.1);
+    };
+  }
   num("ptol", "ptol", 5, 60);
   num("ttol", "ttol", 40, 400);
   num("lat", "lat", -300, 300);
