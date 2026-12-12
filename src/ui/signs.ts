@@ -43,7 +43,7 @@ export function initSigns(): void {
     if (!b) return;
     const p = parse(b.dataset.demo as string);
     const spb = 0.6;
-    const t0 = ctx().currentTime + 0.1;
+    const t0 = ctx(true).currentTime + 0.1;
     p.notes.forEach((n) => tone(hzOfDeg(n.deg, S.ni, S.steps), t0 + n.t * spb, n.beats * spb - 0.03, 0.12));
     pop(p.notes.map((n) => degName(n.deg) + (n.beats !== 1 ? " (" + Math.round(n.beats * 100) / 100 + ")" : "")).join(" → "));
   });

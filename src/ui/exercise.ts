@@ -7,7 +7,7 @@
  */
 import { mic, MIC_MSG } from "../audio/mic";
 import { click, ctx, drone, heard, hush, setMuted, tone } from "../audio/synth";
-import { Coach, COACH_DEFAULT } from "../core/coach";
+import { Coach, COACH_DEFAULT, type CoachSnap } from "../core/coach";
 import { EXERCISES, type Exercise } from "../core/exercises";
 import { martGlyph, measureAt, MODS, neume, noteIndexAt, parse, SIGNS, type Parsed } from "../core/notation";
 import { phrases, type Phrase } from "../core/phrases";
@@ -104,6 +104,7 @@ function ladRange(): [number, number] {
 
 export function idle(): void {
   curItem = -1;
+  showResume();
   const first = P.items.find((i) => i.type === "mart");
   $("nowt").textContent =
     S.mode === "step"
@@ -412,13 +413,14 @@ const scoreCfg = () => ({ spb: viewSpb, steps: S.steps, ptol: S.ptol, ttol: S.tt
 function setBusy(label: string): void {
   $("go").textContent = label;
   $("go").classList.remove("pri");
+  $("resume").classList.add("hide");
   $<HTMLButtonElement>("listen").disabled = true;
 }
 
 async function startMic(): Promise<boolean> {
   msg("");
   colours();
-  ctx();
+  ctx(true);
   const [lo, hi] = ladRange();
   try {
     await mic.start(micOpts(lo - 2, hi + 2));
@@ -440,7 +442,7 @@ async function startTimed(withMic: boolean): Promise<void> {
   } else {
     msg("");
     colours();
-    ctx();
+    ctx(true);
   }
   run = { kind: withMic ? "time" : "listen", raf: 0, timer: 0 };
   setBusy("■ Спри");
@@ -454,6 +456,57 @@ async function startTimed(withMic: boolean): Promise<void> {
     stop(false);
     if (scored && last) renderResult(last as NoteResult[], "в такт");
   });
+}
+
+/* ---------- going on after a reload, or after the page was in the background ---------- */
+/** A lesson or loop in progress, saved after every take. */
+interface Saved {
+  id: string;
+  kind: "coach" | "loop";
+  at: number;
+  coach?: CoachSnap;
+  pcts: [number, number[]][];
+  tries: number;
+}
+const KEEP_MS = 7 * 24 * 3600 * 1000;
+const coachCfg = () => ({ ...COACH_DEFAULT, passes: S.passes });
+
+function saveProgress(): void {
+  if (!run || (run.kind !== "coach" && run.kind !== "loop")) return;
+  const s: Saved = { id: cur.id, kind: run.kind, at: Date.now(), coach: run.coach?.snapshot(), pcts: [...(run.pcts || new Map<number, number[]>())], tries: run.tries || 0 };
+  LS.set("resume", s);
+}
+const forgetProgress = (): void => LS.set("resume", null);
+
+/** The saved progress of the exercise that is open, if it can be continued. */
+function savedProgress(): Saved | null {
+  const s = LS.get<Saved | null>("resume", null);
+  if (!s || s.id !== cur.id || !(Date.now() - s.at < KEEP_MS) || !Array.isArray(s.pcts)) return null;
+  if (s.kind === "coach" && !Coach.restore(s.coach, PH.length, coachCfg())) return null;
+  if (s.kind === "loop" && !s.pcts.some(([k, l]) => k === -1 && l.length)) return null;
+  return s;
+}
+
+function showResume(): void {
+  const s = run ? null : savedProgress();
+  const b = $("resume");
+  b.classList.toggle("hide", !s);
+  if (!s) return;
+  if (s.kind === "coach") {
+    const t = Coach.restore(s.coach, PH.length, coachCfg())!.task();
+    b.textContent = "▶ Продължи урока: " + (t.kind === "final" ? "цялото упражнение" : `ред ${t.phrase + 1} от ${PH.length}`);
+  } else {
+    const n = s.pcts.find(([k]) => k === -1)?.[1].length || 0;
+    b.textContent = `▶ Продължи цикъла: ${n} ${n === 1 ? "опит" : "опита"} досега`;
+  }
+}
+
+/** The page goes to the background: stop the sound and the microphone, keep the progress. */
+export function pauseExercise(): void {
+  if (!run) return;
+  const kind = run.kind;
+  stop(true);
+  if ((kind === "coach" || kind === "loop") && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.");
 }
 
 /* ---------- the lesson ---------- */
@@ -540,6 +593,7 @@ function coachTake(): void {
       const v = judge(res, { ptol: S.ptol, strict: S.strict });
       const badPhrases = PH.map((p, i) => (v.bad.some((k) => k >= p.k0 && k < p.k1) ? i : -1)).filter((i) => i >= 0);
       const rep = c.report(v.pass, badPhrases);
+      saveProgress();
       focusPhrase(ph.k0, ph.k1, v.bad);
       $("nowt").textContent = (v.pass ? "Чисто" : "Има грешки") + " · точност " + fmtPct(acc.pct);
       $("nowh").innerHTML = v.pass ? "✓" : "✗";
@@ -563,14 +617,16 @@ function coachTake(): void {
   } else sing();
 }
 
-async function startCoach(): Promise<void> {
+async function startCoach(from?: Saved): Promise<void> {
   if (!(await startMic())) return;
+  if (!from) forgetProgress();
+  const coach = (from && Coach.restore(from.coach, PH.length, coachCfg())) || new Coach(PH.length, coachCfg());
   last = null;
   frames = [];
   $("res").classList.add("hide");
   renderSheet();
   listen();
-  run = { kind: "coach", raf: 0, timer: 0, coach: new Coach(PH.length, { ...COACH_DEFAULT, passes: S.passes }), tries: 0, pcts: new Map() };
+  run = { kind: "coach", raf: 0, timer: 0, coach, tries: from?.tries || 0, pcts: new Map(from?.pcts || []) };
   setBusy("■ Край на урока");
   $("coach").classList.remove("hide");
   $("cv").textContent = "";
@@ -589,6 +645,7 @@ function finishCoach(finalRes: NoteResult[] | null): void {
   const pctsOf = run?.pcts || new Map<number, number[]>();
   const all = [...pctsOf.values()].flat();
   const avg = all.length ? mean(all) : null;
+  forgetProgress();
   stop(false);
   const weak = [...c.weak].sort((a, b) => a - b);
   const first = c.attempts.filter((a) => a <= S.passes).length;
@@ -676,6 +733,7 @@ function loopTake(): void {
     const before = ps.length ? ps[ps.length - 1] : null;
     const best = ps.length ? Math.max(...ps) : null;
     ps.push(acc.pct);
+    saveProgress();
     const v = judge(res, { ptol: S.ptol, strict: S.strict });
     focusPhrase(0, P.notes.length, v.bad);
     $("nowt").textContent = "Опит " + ps.length + " · точност " + fmtPct(acc.pct);
@@ -688,14 +746,17 @@ function loopTake(): void {
   });
 }
 
-async function startLoop(): Promise<void> {
+async function startLoop(from?: Saved): Promise<void> {
   if (!(await startMic())) return;
+  if (!from) forgetProgress();
   last = null;
   frames = [];
   $("res").classList.add("hide");
   renderSheet();
   listen();
-  run = { kind: "loop", raf: 0, timer: 0, tries: 0, pcts: new Map([[-1, []]]) };
+  const pcts = new Map<number, number[]>(from?.pcts || []);
+  if (!pcts.has(-1)) pcts.set(-1, []);
+  run = { kind: "loop", raf: 0, timer: 0, tries: from?.tries || 0, pcts };
   setBusy("■ Спри цикъла");
   $("coach").classList.remove("hide");
   $("cv").textContent = "";
@@ -708,6 +769,7 @@ async function startLoop(): Promise<void> {
 /** The loop ends when the singer stops it: points for the best take, the list of all takes. */
 function finishLoop(): void {
   const ps = run?.pcts?.get(-1) || [];
+  forgetProgress();
   stop(false);
   if (!ps.length) {
     $("coach").classList.add("hide");
@@ -1037,6 +1099,10 @@ export function initExercise(): void {
   $("listen").onclick = () => {
     if (!run) void startTimed(false);
   };
+  $("resume").onclick = () => {
+    const s = run ? null : savedProgress();
+    if (s) void (s.kind === "coach" ? startCoach(s) : startLoop(s));
+  };
   $("skip").onclick = () => {
     if (!run) return;
     if (run.step) run.step.skip();
@@ -1046,6 +1112,7 @@ export function initExercise(): void {
       hush();
       run.take = undefined;
       const rep = run.coach.skip();
+      saveProgress();
       coachPanel({ pass: false, text: rep.text, say: [] });
       if (rep.action === "done") finishCoach(null);
       else run.timer = window.setTimeout(coachTake, 900);
@@ -1070,7 +1137,7 @@ export function initExercise(): void {
     t += " → " + it.notes.map((k) => degName(P.notes[k].deg) + " (" + Math.round(P.notes[k].beats * 100) / 100 + " уд.)").join(", ");
     pop(t);
     if (!run) {
-      const t0 = ctx().currentTime + 0.05;
+      const t0 = ctx(true).currentTime + 0.05;
       it.notes.forEach((k, j) => tone(hz(P.notes[k].deg), t0 + j * 0.5, 0.45, 0.12));
     }
   });

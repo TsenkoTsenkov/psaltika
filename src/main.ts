@@ -1,12 +1,12 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 import { $, colours } from "./ui/dom";
-import { debugState, exerciseBusy, fillPick, idle, initExercise, select, stop, syncToggles } from "./ui/exercise";
+import { debugState, exerciseBusy, fillPick, idle, initExercise, pauseExercise, select, stop, syncToggles } from "./ui/exercise";
 import { initLadder, ladderBusy, ladderTarget, renderLadder, stopLadder } from "./ui/ladder";
 import { initSettings, syncForm } from "./ui/settings";
 import { initSigns } from "./ui/signs";
 import { hzOfDeg } from "./core/scale";
-import { S } from "./ui/state";
+import { LS, S } from "./ui/state";
 import { initTap, showTap, stopTap } from "./ui/tap";
 import { initVoice, showVoice, stopVoice } from "./ui/voice";
 import { initEar, renderEarBadges, stopEar } from "./ui/ear";
@@ -15,8 +15,11 @@ import { initUpdate } from "./ui/update";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
-function stopAll(): void {
-  if (exerciseBusy()) stop(true);
+function stopAll(pause = false): void {
+  if (exerciseBusy()) {
+    if (pause) pauseExercise();
+    else stop(true);
+  }
   if (ladderBusy()) stopLadder();
   stopVoice();
   stopEar();
@@ -25,6 +28,7 @@ function stopAll(): void {
 
 function show(tab: string): void {
   stopAll();
+  LS.set("tab", tab);
   document.querySelectorAll<HTMLElement>("#tabs button").forEach((x) => x.classList.toggle("act", x.dataset.t === tab));
   for (const t of TABS) $("t-" + t).classList.toggle("hide", t !== tab);
   colours();
@@ -52,6 +56,9 @@ syncForm();
 syncToggles();
 fillPick();
 select();
+// a reload (or a new version) opens the tab that was open
+const lastTab = LS.get("tab", "ex");
+if (lastTab !== "ex" && TABS.includes(lastTab)) show(lastTab);
 if (document.fonts && document.fonts.ready) {
   void document.fonts.ready.then(() => {
     if (!exerciseBusy()) idle();
@@ -59,7 +66,7 @@ if (document.fonts && document.fonts.ready) {
 }
 // stop listening when the page goes to the background
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) stopAll();
+  if (document.hidden) stopAll(true);
 });
 
 initUpdate();

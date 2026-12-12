@@ -26,7 +26,8 @@ function play(list: [number, number][]): void {
   const a = ctx();
   let t = a.currentTime + 0.08;
   for (const [hz, dur] of list) {
-    tone(hz, t, dur, 0.12);
+    // no microphone here, so a little louder (phone speakers lose the low notes)
+    tone(hz, t, dur, 0.2);
     t += dur + 0.18;
   }
 }
@@ -130,7 +131,7 @@ export function stopEar(): void {
 
 function start(kind: "pitch" | "note"): void {
   stopEar();
-  ctx();
+  ctx(true);
   g = kind === "pitch" ? { kind, st: new Staircase(), q: { base: 0, diff: 0 }, i: 0, wait: false } : { kind, qs: noteQuestions(NOTE_ROUNDS), i: 0, right: 0, wait: false };
   $("earres").innerHTML = "";
   $("eargames").classList.add("hide");
@@ -156,7 +157,7 @@ export function initEar(): void {
   $("earbtns").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
     if (!b) return;
-    ctx(); // resume the sound inside the tap: the next question plays from a timer
+    ctx(true); // resume (or renew) the sound inside the tap: the next question plays from a timer
     answer(b.dataset.a as string);
   });
   $("earstop").onclick = stopEar;

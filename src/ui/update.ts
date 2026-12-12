@@ -1,12 +1,15 @@
 /**
  * Notices a new release while the page is open. index.html is never cached, so asking
- * for it shows which build is live; if it is not ours, reload when that interrupts
- * nothing (the page coming back from the background, where everything was stopped),
- * otherwise offer a button.
+ * for it shows which build is live; if it is not ours, reload by itself only when the page
+ * comes back after a long time in the background (a results screen from minutes ago is
+ * not lost), otherwise offer a button. The open tab and a lesson in progress survive a
+ * reload either way.
  */
 import { entryScript } from "../core/version";
 
 const EVERY_MS = 10 * 60 * 1000;
+/** Away at least this long: the page reloads by itself on return. */
+const AWAY_MS = 30 * 60 * 1000;
 
 function mine(): string | null {
   return document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
@@ -48,6 +51,10 @@ export function initUpdate(): void {
     if (reloadNow) location.reload();
     else offer();
   };
-  document.addEventListener("visibilitychange", () => void check(true));
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else void check(hiddenAt > 0 && Date.now() - hiddenAt >= AWAY_MS);
+  });
   setInterval(() => void check(false), EVERY_MS);
 }

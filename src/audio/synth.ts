@@ -2,6 +2,20 @@
 let ac: AudioContext | null = null;
 let live: AudioScheduledSourceNode[] = [];
 
+/** Keep a sounding node until it ends, so that hush() can stop it; then free its nodes. */
+function track(o: AudioScheduledSourceNode, out: AudioNode): void {
+  live.push(o);
+  o.addEventListener("ended", () => {
+    live = live.filter((x) => x !== o);
+    try {
+      o.disconnect();
+      out.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+  });
+}
+
 /**
  * The metronome and the ison each go through their own gain, so they can be switched off
  * at once, even in the middle of a take whose sound is already scheduled.
@@ -90,28 +104,91 @@ function silentWav(): Blob {
 export function micSession(open: boolean): void {
   micOpen = open;
   setSession(open ? "play-and-record" : "playback");
+  // the context was set up for the microphone's route (on iPhone it can stay on the earpiece)
+  if (!open) stale = true;
 }
 
-export function ctx(): AudioContext {
+/**
+ * Headphones plugged in or out, Bluetooth connected, the microphone closed: a running
+ * AudioContext may keep playing to the old output (Chrome and Safari both do this at
+ * times), so it is replaced by a new one at the next start, when nothing is sounding.
+ */
+let stale = false;
+let gen = 0;
+/** Changes whenever the AudioContext is replaced; anything built on the old one must be built again. */
+export const ctxGen = (): number => gen;
+
+function resume(a: AudioContext): void {
+  // Safari reports "interrupted" after a call, a locked screen or a route change; resume from any non-running state
+  if (a.state !== "running" && a.state !== "closed") void a.resume().catch(() => undefined);
+}
+
+function canRebuild(): boolean {
+  if (micOpen || live.length) return false;
+  // a new context only starts playing inside a tap or click
+  const ua = (navigator as unknown as { userActivation?: { isActive: boolean } }).userActivation;
+  return !!ua && ua.isActive;
+}
+
+function watchDevices(): void {
+  const md = navigator.mediaDevices;
+  if (md && typeof md.addEventListener === "function") {
+    md.addEventListener("devicechange", () => {
+      stale = true;
+      if (ac) resume(ac);
+    });
+  }
+  // a context suspended by the system (route change, interruption) comes back with the next touch
+  const wake = (): void => {
+    if (ac) resume(ac);
+  };
+  document.addEventListener("pointerdown", wake, true);
+  document.addEventListener("keydown", wake, true);
+}
+
+/**
+ * The shared AudioContext. `fresh`: called from a start button, so the context may be
+ * replaced here if the output changed since it was made.
+ */
+export function ctx(fresh = false): AudioContext {
+  // replaced when the output changed, or when it is stuck (iPhone: "interrupted" after a call or a route change)
+  if (ac && fresh && (stale || ac.state !== "running") && canRebuild()) {
+    const old = ac;
+    ac = null;
+    for (const b of Object.keys(buses) as Bus[]) delete buses[b];
+    void old.close().catch(() => undefined);
+  }
+  // the session first: on iPhone a context keeps the session it started in
+  if (!micOpen) setSession("playback");
   if (!ac) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!gen) watchDevices();
     ac = new AC({ latencyHint: "interactive" });
+    gen++;
+    stale = false;
   }
-  if (!micOpen) setSession("playback");
-  // Safari reports "interrupted" after a call or a locked screen; resume from any non-running state
-  if (ac.state !== "running" && ac.state !== "closed") void ac.resume().catch(() => undefined);
+  resume(ac);
   return ac;
 }
 
+/**
+ * The context without side effects (no session switch, no resume): for the clocks below,
+ * which are read on every animation frame.
+ */
+const quiet = (): AudioContext => ac || ctx();
+
+/** The context clock, seconds, without side effects. */
+export const now = (): number => quiet().currentTime;
+
 /** Output delay: scheduled sound is heard this much later. */
 export function outputLatency(): number {
-  const a = ctx();
+  const a = quiet();
   return a.outputLatency || a.baseLatency || 0;
 }
 
 /** Context time of the sound the listener is hearing right now. */
 export function heard(ts?: number): number {
-  const a = ctx();
+  const a = quiet();
   try {
     const o = a.getOutputTimestamp();
     if (o && o.contextTime && o.contextTime > 0 && o.performanceTime != null) return o.contextTime + ((ts || performance.now()) - o.performanceTime) / 1000;
@@ -138,7 +215,7 @@ export function tone(f: number, t0: number, dur: number, gain: number, via?: Bus
   o.connect(fl).connect(g).connect(via ? bus(a, via) : a.destination);
   o.start(t0);
   o.stop(t0 + dur + 0.02);
-  live.push(o);
+  track(o, g);
   return o;
 }
 
@@ -155,7 +232,7 @@ export function click(t0: number, kind: number): void {
   o.connect(g).connect(bus(a, "met"));
   o.start(t0);
   o.stop(t0 + 0.1);
-  live.push(o);
+  track(o, g);
 }
 
 /** The ison on Ни: always started, heard only while the ison is switched on (setMuted). */

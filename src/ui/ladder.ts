@@ -119,7 +119,7 @@ async function start(d: Drill): Promise<void> {
   if (run) return;
   colours();
   msg("", "ldmsg");
-  ctx();
+  ctx(true);
   try {
     await mic.start(micOpts(d.lo - 2, d.hi + 2));
   } catch {
@@ -190,7 +190,7 @@ function compare(): void {
     return;
   }
   hush();
-  const a = ctx();
+  const a = ctx(true);
   let t = a.currentTime + 0.1;
   for (const r of bad) {
     const right = hzOfDeg(r.deg, S.ni, S.steps);

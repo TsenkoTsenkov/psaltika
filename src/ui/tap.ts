@@ -22,7 +22,7 @@ export function showTap(): void {
 
 function start(): void {
   colours();
-  const a = ctx();
+  const a = ctx(true);
   const L = meter();
   const bpm = Math.max(30, Math.min(160, +$<HTMLInputElement>("tbpm").value || 60));
   const aud = Math.max(1, +$<HTMLInputElement>("taud").value || 4);

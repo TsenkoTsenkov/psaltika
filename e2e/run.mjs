@@ -417,10 +417,53 @@ const scenarios = {
     await page.clock.runFor(10 * 60 * 1000 + 100);
     await page.locator("#update").waitFor({ timeout: 3000 }).catch(() => {});
     check("new release: banner offered", (await page.locator("#update").count()) === 1);
+    const setHidden = (h) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, h);
+    // a short look at another app: the results on screen are kept, the banner stays
+    await setHidden(true);
+    await page.clock.runFor(60 * 1000);
+    await setHidden(false);
+    await page.waitForTimeout(500);
+    check("new release: no reload after a short absence", loads === 0);
     const reloaded = page.waitForEvent("load", { timeout: 5000 }).then(() => true, () => false);
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    check("new release: reload on return to the page", await reloaded);
+    await setHidden(true);
+    await page.clock.runFor(31 * 60 * 1000);
+    await setHidden(false);
+    check("new release: reload on return after a long absence", await reloaded);
     await c.close();
+  },
+
+  /** A lesson survives a reload and a trip to the background; the open tab is kept. */
+  async resume() {
+    const { page, errors, close } = await open({ mode: "coach" });
+    await go(page, "#go");
+    // two clean takes finish line 1
+    await page.waitForFunction(() => /^Ред 2 /.test(document.getElementById("cst").textContent), null, { timeout: 120000 });
+    await page.reload();
+    await page.waitForFunction(() => !!window.psaltika);
+    const b = await text(page, "#resume");
+    check("after a reload the lesson can be continued", (await page.locator("#resume").isVisible()) && /ред 2 от/.test(b), b);
+    await page.click('#tabs button[data-t="lad"]');
+    await page.reload();
+    await page.waitForFunction(() => !!window.psaltika);
+    check("after a reload the same tab is open", await page.locator("#t-lad").isVisible());
+    await page.click('#tabs button[data-t="ex"]');
+    await go(page, "#resume");
+    await page.waitForTimeout(300);
+    const st = await text(page, "#cst");
+    check("the lesson goes on from line 2", /^Ред 2 /.test(st), st);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await idle(page, 5000);
+    const m = await text(page, "#msg");
+    check("leaving the page pauses the lesson and says how to go on", /Продължи/.test(m) && (await page.locator("#resume").isVisible()), m);
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
   },
 };
 
