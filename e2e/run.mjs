@@ -304,8 +304,33 @@ const scenarios = {
   /** Ear games: a round of "which note", answered always Ни; points and stars are given. */
   async ear() {
     const { page, errors, close } = await open();
+    // listen to what goes to the speakers
+    await page.evaluate(() => {
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (dst, ...r) {
+        if (dst instanceof AudioDestinationNode && !window.__out) {
+          window.__out = dst.context.createAnalyser();
+          connect.call(window.__out, dst);
+        }
+        if (dst instanceof AudioDestinationNode) connect.call(this, window.__out);
+        return connect.call(this, dst, ...r);
+      };
+    });
+    const loud = () =>
+      page.evaluate(() => {
+        if (!window.__out) return 0;
+        const a = new Float32Array(window.__out.fftSize);
+        window.__out.getFloatTimeDomainData(a);
+        return Math.max(...a.map(Math.abs));
+      });
     await page.click('#tabs button[data-t="ear"]');
+    await page.click('[data-ear="pitch"]');
+    await page.waitForTimeout(500);
+    check("higher/lower plays a tone", (await loud()) > 0.02);
+    await page.click("#earstop");
     await page.click('[data-ear="note"]');
+    await page.waitForTimeout(500);
+    check("which-note plays a tone", (await loud()) > 0.02);
     for (let i = 0; i < 10; i++) {
       await page.waitForSelector('#earbtns [data-a="0"]', { state: "visible" });
       await page.waitForFunction(() => !/^(вярно|не,)/.test(document.querySelector("#earh").textContent));

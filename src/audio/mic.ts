@@ -5,7 +5,7 @@
  */
 import workletUrl from "./worklet.ts?worker&url";
 import type { WireMsg } from "./worklet";
-import { ctx, outputLatency } from "./synth";
+import { ctx, micSession, outputLatency } from "./synth";
 
 export interface MicFrame {
   /** Heard-timeline context time, seconds. */
@@ -48,9 +48,15 @@ export class Mic {
     this.stop();
     const a = ctx();
     if (!a.audioWorklet) throw new Error("no-worklet");
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: !o.headphones, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-    });
+    micSession(true);
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: !o.headphones, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      });
+    } catch (e) {
+      micSession(false);
+      throw e;
+    }
     if (!moduleLoaded) moduleLoaded = a.audioWorklet.addModule(workletUrl);
     try {
       await moduleLoaded;
@@ -108,7 +114,10 @@ export class Mic {
     } catch {
       /* */
     }
-    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    if (this.stream) {
+      this.stream.getTracks().forEach((t) => t.stop());
+      micSession(false);
+    }
     this.stream = null;
     this.node = null;
     this.src = null;
