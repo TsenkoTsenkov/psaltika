@@ -12,14 +12,21 @@ the microphone signal never leaves the device.
 | Tab | Purpose |
 | --- | --- |
 | **Упражнение** | 22 built-in exercises (plus your own). Three ways to sing them: **lesson with corrections** (line by line; a line must be clean twice in a row before the next one, then the whole exercise), **in time** (whole exercise with the metronome), **note by note** (no time; hold each note until it turns green). A recording can be uploaded and scored too. |
-| **Стълбица** | Drills for knowing Ни–Ни′ cold: long tones (drift and wobble), the scale with and without a guide, octave awareness (lower/upper Ни), skips, random notes, and a drill built from your weakest notes. Keeps per-note statistics of where the voice *first lands*. |
-| **Глас** | A tuner that names the note **and its octave**, and a 12-second range measurement that proposes where Ни should be for your voice. |
+| **Стълбица** | Drills for knowing Ни–Ни′ cold: long tones (drift and wobble), the scale with and without a guide, octave awareness (lower/upper Ни), skips, random notes, a drill built from your weakest notes, and a low-voice drill that each time aims one note below your record. After a drill, "hear the difference" plays how you landed on the worst notes, then the right pitch. Keeps per-note statistics of where the voice *first lands*. |
+| **Глас** | A tuner that names the note **and its octave**, a 12-second range measurement that proposes where Ни should be for your voice, and a daily practice plan for voice and ear. |
+| **Слух** | Ear games without singing: *higher or lower* (an adaptive staircase that measures the smallest difference you hear) and *which note* (Ни, then a note to name). |
 | **Тактуване** | Tap trainer for the beat, with and without the metronome. |
 | **Знаци** | Reference of the neumes with sound examples. |
-| **Настройки** | Base pitch, scale steps in moria, tolerances, lesson strictness, own exercises. |
+| **Настройки** | Base pitch, scale (diatonic, soft and hard chromatic, enharmonic, or own steps in moria), tolerances, lesson strictness, own exercises. |
 
-Scale: 72 moria per octave, diatonic steps 12‑10‑8‑12‑12‑10‑8 (editable). The default
+Scale: 72 moria per octave, diatonic steps 12‑10‑8‑12‑12‑10‑8 by default; the other scales
+of the Patriarchal Commission (1881) are presets, written from Ни: soft chromatic
+8‑14‑8‑12‑8‑14‑8, hard chromatic 4‑6‑20‑4‑12‑6‑20, enharmonic 12‑12‑6‑12‑12‑6‑12. The default
 tolerance is 17 cents (one moria).
+
+Every finished run (exercise, drill, ear game) gives 0–100 points and up to three stars
+(50 / 75 / 90). Points add up to levels; the best result per exercise, the day streak and the
+lowest note reached are kept in the browser (`src/core/game.ts`).
 
 ## How the voice is tracked
 
@@ -77,7 +84,7 @@ The microphone only works on `https://` or `localhost`.
 
 ```
 src/core/        no DOM: scale, notation parser, exercises, pitch engine, scoring,
-                 phrases, lesson logic (coach), voice range
+                 phrases, lesson logic (coach), voice range, points (game), ear games
 src/audio/       AudioWorklet, microphone, synth (guide voice, ison, metronome)
 src/ui/          one module per tab
 tools/           synthetic voice, old tracker (baseline), benchmark

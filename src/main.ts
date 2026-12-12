@@ -9,13 +9,16 @@ import { hzOfDeg } from "./core/scale";
 import { S } from "./ui/state";
 import { initTap, showTap, stopTap } from "./ui/tap";
 import { initVoice, showVoice, stopVoice } from "./ui/voice";
+import { initEar, renderEarBadges, stopEar } from "./ui/ear";
+import { renderBar } from "./ui/game";
 
-const TABS = ["ex", "lad", "voice", "tap", "signs", "set"];
+const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
 function stopAll(): void {
   if (exerciseBusy()) stop(true);
   if (ladderBusy()) stopLadder();
   stopVoice();
+  stopEar();
   stopTap(true);
 }
 
@@ -27,6 +30,7 @@ function show(tab: string): void {
   if (tab === "ex") idle();
   if (tab === "lad") renderLadder();
   if (tab === "voice") showVoice();
+  if (tab === "ear") renderEarBadges();
   if (tab === "tap") showTap();
   if (tab === "set") syncForm();
 }
@@ -38,6 +42,8 @@ initVoice(() => {
   syncForm();
 });
 initTap();
+initEar();
+renderBar();
 initSigns();
 initSettings();
 document.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.t as string)));

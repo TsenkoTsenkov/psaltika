@@ -79,7 +79,7 @@ const scenarios = {
     const nEx = await page.locator("#pick option").count();
     check("the built-in exercises are offered", nEx >= 20, String(nEx));
     await shot(page, "tab-ex");
-    for (const t of ["lad", "voice", "tap", "signs", "set"]) {
+    for (const t of ["lad", "voice", "ear", "tap", "signs", "set"]) {
       await page.click(`#tabs button[data-t="${t}"]`);
       await page.waitForTimeout(150);
       await shot(page, "tab-" + t);
@@ -228,6 +228,7 @@ const scenarios = {
     console.log("   ", cards.replace(/\n+/g, " | "));
     check("scale alone: 15 of 15 direct", /15 от 15/.test(cards), cards.split("\n")[0]);
     check("per-note table is filled", !/още не е мерена/.test(await text(page, "#ldtab")));
+    check("a clean scale earns three stars", /★★★/.test(await text(page, "#ldreward")));
     // long tones that sag 40 cents over four seconds
     await page.evaluate(() => {
       let k = -1;
@@ -286,10 +287,44 @@ const scenarios = {
     await close();
   },
 
+  /** Low-voice drill: with Ке₋ as the record it aims at Ди₋, and a clean singer sets a new record. */
+  async low() {
+    const { page, errors, close } = await open({}, undefined, { progress: { best: {}, total: 0, days: [], low: -2 } });
+    await page.click('#tabs button[data-t="lad"]');
+    check("the record is shown on the drill", /рекорд Ке₋/.test(await text(page, "#drills")));
+    await go(page, '[data-drill="low"]');
+    await idle(page, 120000);
+    const m = await text(page, "#ldmsg");
+    console.log("   ", m);
+    check("new lowest note Ди₋", /Нов най-нисък тон: Ди₋/.test(m));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
+  /** Ear games: a round of "which note", answered always Ни; points and stars are given. */
+  async ear() {
+    const { page, errors, close } = await open();
+    await page.click('#tabs button[data-t="ear"]');
+    await page.click('[data-ear="note"]');
+    for (let i = 0; i < 10; i++) {
+      await page.waitForSelector('#earbtns [data-a="0"]', { state: "visible" });
+      await page.waitForFunction(() => !/^(вярно|не,)/.test(document.querySelector("#earh").textContent));
+      await page.click('#earbtns [data-a="0"]');
+    }
+    await page.waitForSelector("#earres .reward", { timeout: 15000 });
+    const r = await text(page, "#earres");
+    console.log("   ", r.replace(/\n+/g, " | "));
+    check("ear game gives a result with stars", /точки/.test(r) && /Позна \d+ от 10/.test(r));
+    check("the level bar shows the points", /т\./.test(await text(page, "#game")));
+    await shot(page, "ear-result");
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
   /** Phone width: nothing overflows. */
   async mobile() {
     const { page, errors, close } = await open({ mode: "coach" }, { width: 390, height: 800 });
-    for (const t of ["ex", "lad", "voice", "set"]) {
+    for (const t of ["ex", "lad", "voice", "ear", "set"]) {
       await page.click(`#tabs button[data-t="${t}"]`);
       await page.waitForTimeout(150);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
