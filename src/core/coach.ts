@@ -38,6 +38,20 @@ export interface CoachReport {
   text: string;
 }
 
+/** Everything a lesson needs to go on after the page is reloaded (plain JSON). */
+export interface CoachSnap {
+  n: number;
+  queue: number[];
+  streak: number;
+  fails: number;
+  tries: number;
+  slow: boolean;
+  finals: number;
+  finalNow: boolean;
+  weak: number[];
+  attempts: number[];
+}
+
 export class Coach {
   private queue: number[];
   private streak = 0;
@@ -62,6 +76,40 @@ export class Coach {
       this.queue = [];
       this.finalNow = true;
     }
+  }
+
+  snapshot(): CoachSnap {
+    return {
+      n: this.nPhrases,
+      queue: [...this.queue],
+      streak: this.streak,
+      fails: this.fails,
+      tries: this.tries,
+      slow: this.slow,
+      finals: this.finals,
+      finalNow: this.finalNow,
+      weak: [...this.weak],
+      attempts: [...this.attempts],
+    };
+  }
+
+  /** A lesson from a snapshot, or null when it does not fit (another exercise, a damaged value). */
+  static restore(s: CoachSnap | null | undefined, nPhrases: number, cfg: CoachCfg = COACH_DEFAULT): Coach | null {
+    if (!s || s.n !== nPhrases || !Array.isArray(s.queue) || !Array.isArray(s.attempts) || s.attempts.length !== nPhrases) return null;
+    const ok = (i: unknown): boolean => Number.isInteger(i) && (i as number) >= 0 && (i as number) < nPhrases;
+    if (!s.queue.every(ok) || !(s.weak || []).every(ok)) return null;
+    if (!s.finalNow && !s.queue.length) return null;
+    const c = new Coach(nPhrases, cfg);
+    c.queue = [...s.queue];
+    c.streak = s.streak | 0;
+    c.fails = s.fails | 0;
+    c.tries = s.tries | 0;
+    c.slow = !!s.slow;
+    c.finals = s.finals | 0;
+    c.finalNow = !!s.finalNow;
+    for (const w of s.weak || []) c.weak.add(w);
+    s.attempts.forEach((a, i) => (c.attempts[i] = a | 0));
+    return c;
   }
 
   task(): CoachTask {

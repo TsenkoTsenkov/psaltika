@@ -129,7 +129,7 @@ async function startMic(): Promise<boolean> {
   if (tun) return true;
   colours();
   try {
-    ctx();
+    ctx(true);
     // the whole human range: nothing is assumed about the singer here
     await mic.start({ headphones: S.hp, fmin: 55, fmax: 1100, latencyMs: S.lat });
   } catch {
@@ -225,7 +225,7 @@ export function initVoice(niChanged: () => void): void {
     else void startMic();
   };
   $("tison").onclick = () => {
-    const a = ctx();
+    const a = ctx(true);
     if (ison) {
       try {
         ison.stop();
@@ -268,7 +268,7 @@ export function initVoice(niChanged: () => void): void {
       renderAdvice();
     } else if (id === "hearni") {
       const ni = advice ? advice.niHz : S.ni;
-      const t0 = ctx().currentTime + 0.05;
+      const t0 = ctx(true).currentTime + 0.05;
       tone(ni, t0, 1.1, 0.12);
       tone(ni * 2, t0 + 1.25, 1.1, 0.12);
     } else if (id === "clearprof") {

@@ -5,7 +5,7 @@
  */
 import workletUrl from "./worklet.ts?worker&url";
 import type { WireMsg } from "./worklet";
-import { ctx, micSession, outputLatency } from "./synth";
+import { ctx, ctxGen, micSession, outputLatency } from "./synth";
 
 export interface MicFrame {
   /** Heard-timeline context time, seconds. */
@@ -28,6 +28,8 @@ export interface MicOpts {
 }
 
 let moduleLoaded: Promise<void> | null = null;
+/** The AudioContext the worklet module was loaded into (see ctxGen). */
+let moduleGen = 0;
 
 export class Mic {
   private stream: MediaStream | null = null;
@@ -46,7 +48,7 @@ export class Mic {
 
   async start(o: MicOpts): Promise<void> {
     this.stop();
-    const a = ctx();
+    const a = ctx(true);
     if (!a.audioWorklet) throw new Error("no-worklet");
     micSession(true);
     try {
@@ -57,7 +59,10 @@ export class Mic {
       micSession(false);
       throw e;
     }
-    if (!moduleLoaded) moduleLoaded = a.audioWorklet.addModule(workletUrl);
+    if (!moduleLoaded || moduleGen !== ctxGen()) {
+      moduleGen = ctxGen();
+      moduleLoaded = a.audioWorklet.addModule(workletUrl);
+    }
     try {
       await moduleLoaded;
     } catch (e) {

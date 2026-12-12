@@ -5,7 +5,7 @@
  * honest measure of whether the note is known, and whether it landed in the wrong octave.
  */
 import { mic, type MicFrame } from "../audio/mic";
-import { ctx, drone, hush, tone } from "../audio/synth";
+import { ctx, drone, hush, now, tone } from "../audio/synth";
 import { centsOf, degCents, hzOfDeg, nearestDeg } from "../core/scale";
 import { median } from "./dom";
 import { S } from "./state";
@@ -86,14 +86,14 @@ export class StepRunner {
     const loop = () => {
       if (!this.alive) return;
       const f = this.last;
-      const listening = ctx().currentTime < this.from;
+      const listening = now() < this.from;
       const need = this.sus ? this.o.sustain || 1 : this.o.holdSec ?? 0.6;
       this.o.onTick({
         i: this.i,
         deg: this.o.degs[this.i],
         listening,
         cents: !listening && f && f.hz > 0 ? centsOf(f.hz, S.ni) : null,
-        hold: Math.min(1, (this.sus ? ctx().currentTime - this.susStart : this.hold) / need),
+        hold: Math.min(1, (this.sus ? now() - this.susStart : this.hold) / need),
         sustaining: !!this.sus,
         level: f ? f.rms : 0,
       });
@@ -104,7 +104,7 @@ export class StepRunner {
 
   /** What should be sounding now: the note to sing, or null while the guide plays. */
   target(): { deg: number; i: number } | null {
-    if (!this.alive || this.i < 0 || this.i >= this.o.degs.length || ctx().currentTime < this.from) return null;
+    if (!this.alive || this.i < 0 || this.i >= this.o.degs.length || now() < this.from) return null;
     return { deg: this.o.degs[this.i], i: this.i };
   }
 
@@ -146,7 +146,7 @@ export class StepRunner {
 
   private finishNote(skipped: boolean): void {
     const deg = this.o.degs[this.i];
-    const found = this.sus ? this.susStart : ctx().currentTime;
+    const found = this.sus ? this.susStart : now();
     const r: StepResult = { i: this.i, deg, first: this.first, octave: this.firstOct, sungDeg: this.firstDeg, time: found - this.t0, skipped };
     if (this.sus && this.sus.length >= 30) {
       const c = this.sus.map((x) => x.c);
@@ -177,7 +177,7 @@ export class StepRunner {
   private frame(f: MicFrame): void {
     if (!this.alive) return;
     this.last = f;
-    if (ctx().currentTime < this.from) return;
+    if (now() < this.from) return;
     const deg = this.o.degs[this.i];
     const tc = degCents(deg, S.steps);
     const c = f.hz > 0 ? centsOf(f.hz, S.ni) : null;
@@ -188,7 +188,7 @@ export class StepRunner {
         this.sus.push({ t: f.t, c });
         this.silent = 0;
       } else this.silent += dt;
-      if (ctx().currentTime - this.susStart >= (this.o.sustain || 0) || this.silent > 0.5) this.finishNote(false);
+      if (now() - this.susStart >= (this.o.sustain || 0) || this.silent > 0.5) this.finishNote(false);
       return;
     }
     if (c == null) {
@@ -220,7 +220,7 @@ export class StepRunner {
       }
       if (this.o.sustain) {
         this.sus = [];
-        this.susStart = ctx().currentTime;
+        this.susStart = now();
       } else this.finishNote(false);
     }
   }

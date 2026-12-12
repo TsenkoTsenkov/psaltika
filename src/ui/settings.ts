@@ -67,7 +67,7 @@ export function initSettings(): void {
       syncForm();
       idle();
       // let the singer hear the new Ни at once
-      const a = ctx();
+      const a = ctx(true);
       tone(S.ni, a.currentTime + 0.05, 1.2, 0.1);
     };
   }
