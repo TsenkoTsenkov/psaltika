@@ -11,6 +11,7 @@ import { initTap, showTap, stopTap } from "./ui/tap";
 import { initVoice, showVoice, stopVoice } from "./ui/voice";
 import { initEar, renderEarBadges, stopEar } from "./ui/ear";
 import { renderBar } from "./ui/game";
+import { mic } from "./audio/mic";
 import { initUpdate } from "./ui/update";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
@@ -24,6 +25,8 @@ function stopAll(pause = false): void {
   stopVoice();
   stopEar();
   stopTap(true);
+  // a start still waiting for the microphone (permission prompt) is called off too
+  mic.stop();
 }
 
 function show(tab: string): void {

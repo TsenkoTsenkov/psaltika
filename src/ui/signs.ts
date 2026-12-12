@@ -1,5 +1,5 @@
 /** The sign reference: what each neume means, with a sound example. */
-import { ctx, tone } from "../audio/synth";
+import { ctx, hush, tone } from "../audio/synth";
 import { neume, parse, SIGNS } from "../core/notation";
 import { degName, hzOfDeg } from "../core/scale";
 import { $, esc, pop } from "./dom";
@@ -43,6 +43,7 @@ export function initSigns(): void {
     if (!b) return;
     const p = parse(b.dataset.demo as string);
     const spb = 0.6;
+    hush(); // a new example replaces the one still sounding
     const t0 = ctx(true).currentTime + 0.1;
     p.notes.forEach((n) => tone(hzOfDeg(n.deg, S.ni, S.steps), t0 + n.t * spb, n.beats * spb - 0.03, 0.12));
     pop(p.notes.map((n) => degName(n.deg) + (n.beats !== 1 ? " (" + Math.round(n.beats * 100) / 100 + ")" : "")).join(" → "));

@@ -1,6 +1,6 @@
 /** Turning a pitch into words for the singer, and the needle. */
 import { degCents, degName, nearestDeg, octaveLabel } from "../core/scale";
-import { COL } from "./dom";
+import { boxSize, COL } from "./dom";
 import { S } from "./state";
 
 export interface Hint {
@@ -37,15 +37,24 @@ export function freeHint(cents: number): { deg: number; err: number; where: stri
 
 export function setNeedle(el: HTMLElement, err: number | null): void {
   if (err == null) {
-    el.style.opacity = "0";
+    if (el.style.opacity !== "0") el.style.opacity = "0";
     return;
+  }
+  const box = el.parentNode as HTMLElement;
+  // the green band is the tolerance (the needle spans ±100 cents)
+  const band = box.firstElementChild as HTMLElement | null;
+  const bw = Math.min(100, S.ptol) + "%";
+  if (band && band.tagName === "B" && band.style.width !== bw) {
+    band.style.width = bw;
+    band.style.left = 50 - Math.min(100, S.ptol) / 2 + "%";
   }
   el.style.opacity = "1";
   const x = Math.max(-100, Math.min(100, err));
-  el.style.transform = `translateX(${(x / 100) * ((el.parentNode as HTMLElement).clientWidth / 2)}px)`;
+  el.style.transform = `translateX(${((x / 100) * (boxSize(box)[0] / 2)).toFixed(1)}px)`;
   el.style.background = Math.abs(err) <= S.ptol ? COL.ok : Math.abs(err) <= 2 * S.ptol ? COL.warn : COL.red;
 }
 
 export const setLevel = (el: HTMLElement, rms: number): void => {
-  el.style.transform = `scaleX(${Math.min(1, rms * 8)})`;
+  const t = `scaleX(${Math.min(1, rms * 8).toFixed(3)})`;
+  if (el.style.transform !== t) el.style.transform = t;
 };

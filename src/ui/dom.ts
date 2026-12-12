@@ -46,11 +46,51 @@ export function colours(): void {
   probe.remove();
 }
 
+/**
+ * Box sizes, kept up to date by a ResizeObserver. Reading clientWidth inside an animation
+ * frame, right after the frame changed some text, forces the browser to lay out the whole
+ * page again: on a phone that alone made the moving parts stutter.
+ */
+const sizes = new WeakMap<Element, [number, number]>();
+const watcher =
+  typeof ResizeObserver === "function"
+    ? new ResizeObserver((es) => {
+        for (const e of es) {
+          const el = e.target as HTMLElement;
+          sizes.set(el, [el.clientWidth, el.clientHeight]);
+        }
+      })
+    : null;
+
+/** Width and height (CSS pixels) of an element, without forcing a layout when it is known. */
+export function boxSize(el: HTMLElement): [number, number] {
+  let s = sizes.get(el);
+  // unknown, or measured while hidden: measure now (cheap while nothing is animating)
+  if (!s || !s[0] || !s[1]) {
+    s = [el.clientWidth, el.clientHeight];
+    sizes.set(el, s);
+    if (watcher && !watched.has(el)) {
+      watched.add(el);
+      watcher.observe(el);
+    }
+  }
+  return s;
+}
+const watched = new WeakSet<Element>();
+
+/** Set text only when it changed: rewriting the same text every frame still costs a layout. */
+export function setText(el: HTMLElement, t: string): void {
+  if (el.textContent !== t) el.textContent = t;
+}
+export function setHtml(el: HTMLElement, h: string, cls?: string): void {
+  if (el.innerHTML !== h) el.innerHTML = h;
+  if (cls != null && el.className !== cls) el.className = cls;
+}
+
 /** Size a canvas to its box at device resolution; returns the context and CSS size. */
 export function fit(cv: HTMLCanvasElement): [CanvasRenderingContext2D, number, number] {
   const dpr = Math.min(2, devicePixelRatio || 1);
-  const w = cv.clientWidth;
-  const h = cv.clientHeight;
+  const [w, h] = boxSize(cv);
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
     cv.width = Math.round(w * dpr);
     cv.height = Math.round(h * dpr);

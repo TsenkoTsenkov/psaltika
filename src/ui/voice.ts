@@ -2,7 +2,7 @@
  * The voice tab: a tuner that also says which octave you are in, and the range
  * measurement that proposes a base pitch (Ни) for this singer.
  */
-import { MIC_MSG, mic, type MicFrame } from "../audio/mic";
+import { MIC_LOST, MIC_MSG, mic, type MicFrame } from "../audio/mic";
 import { ctx, heard, tone } from "../audio/synth";
 import { adviseNi, measureRange, type NiAdvice } from "../core/range";
 import { centsOf, degName, hzToMidi, western } from "../core/scale";
@@ -20,7 +20,17 @@ interface Tuner {
 let tun: Tuner | null = null;
 let ison: OscillatorNode | null = null;
 let advice: NiAdvice | null = null;
-let onNiChanged: () => void = () => {};
+let niChanged: () => void = () => {};
+/** Ни moved: the rest of the app follows, and a sounding ison moves to the new Ни. */
+function onNiChanged(): void {
+  niChanged();
+  if (ison) {
+    stopIson();
+    ison = tone(S.ni, ctx().currentTime + 0.02, 3600, 0.06);
+    $("tison").textContent = "Исон: Ни";
+    $("tison").classList.add("on");
+  }
+}
 const RANGE_SEC = 12;
 
 export const voiceBusy = (): boolean => !!tun;
@@ -125,18 +135,29 @@ function finishRange(frames: MicFrame[]): void {
   renderAdvice();
 }
 
+let starting = false;
+
 async function startMic(): Promise<boolean> {
   if (tun) return true;
+  if (starting) return false;
   colours();
+  starting = true;
+  let ok = false;
   try {
     ctx(true);
     // the whole human range: nothing is assumed about the singer here
-    await mic.start({ headphones: S.hp, fmin: 55, fmax: 1100, latencyMs: S.lat });
+    ok = await mic.start({ headphones: S.hp, fmin: 55, fmax: 1100, latencyMs: S.lat });
   } catch {
     msg(MIC_MSG, "tmsg");
-    return false;
+  } finally {
+    starting = false;
   }
+  if (!ok) return false;
   msg("", "tmsg");
+  mic.onLost = () => {
+    stopVoice();
+    msg(MIC_LOST, "tmsg");
+  };
   const t: Tuner = { raf: 0, last: 0, niBuf: null, range: null };
   tun = t;
   mic.onSettled = (f) => {
@@ -189,7 +210,21 @@ async function startMic(): Promise<boolean> {
   return true;
 }
 
+function stopIson(): void {
+  if (!ison) return;
+  try {
+    ison.stop();
+  } catch {
+    /* already stopped */
+  }
+  ison = null;
+  $("tison").textContent = "Исон: изкл.";
+  $("tison").classList.remove("on");
+}
+
+/** Leaving the tab: the microphone and the ison stop (the ison also when the microphone was off). */
 export function stopVoice(): void {
+  stopIson();
   if (!tun) return;
   cancelAnimationFrame(tun.raf);
   tun = null;
@@ -199,16 +234,6 @@ export function stopVoice(): void {
   $("rgo").textContent = "● Измери обхвата (12 s)";
   setNeedle($("tundl"), null);
   $("tulvl").style.transform = "scaleX(0)";
-  if (ison) {
-    try {
-      ison.stop();
-    } catch {
-      /* already stopped */
-    }
-    ison = null;
-    $("tison").textContent = "Исон: изкл.";
-    $("tison").classList.remove("on");
-  }
   ladder(null);
   drawRange();
 }
@@ -218,24 +243,16 @@ export function showVoice(): void {
   renderAdvice();
 }
 
-export function initVoice(niChanged: () => void): void {
-  onNiChanged = niChanged;
+export function initVoice(changed: () => void): void {
+  niChanged = changed;
   $("tgo").onclick = () => {
     if (tun) stopVoice();
     else void startMic();
   };
   $("tison").onclick = () => {
     const a = ctx(true);
-    if (ison) {
-      try {
-        ison.stop();
-      } catch {
-        /* already stopped */
-      }
-      ison = null;
-      $("tison").textContent = "Исон: изкл.";
-      $("tison").classList.remove("on");
-    } else {
+    if (ison) stopIson();
+    else {
       ison = tone(S.ni, a.currentTime, 3600, 0.06);
       $("tison").textContent = "Исон: Ни";
       $("tison").classList.add("on");

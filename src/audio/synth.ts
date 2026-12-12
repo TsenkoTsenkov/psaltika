@@ -57,6 +57,9 @@ interface AudioSessionLike {
 const session = (): AudioSessionLike | undefined => (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession;
 let micOpen = false;
 let silent: HTMLAudioElement | null = null;
+/** iPhone and iPad (an iPad says it is a Mac, but has a touch screen). */
+const IOS = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+let sessionKind: SessionKind | null = null;
 
 function setSession(kind: SessionKind): void {
   const s = session();
@@ -68,8 +71,10 @@ function setSession(kind: SessionKind): void {
     }
     return;
   }
+  if (!IOS || kind === sessionKind) return;
+  sessionKind = kind;
   // older iOS: a playing <audio> element moves the page into the playback session
-  if (kind === "playback" && /iP(hone|ad|od)/.test(navigator.userAgent)) {
+  if (kind === "playback") {
     if (!silent) {
       silent = new Audio(URL.createObjectURL(silentWav()));
       silent.loop = true;
@@ -104,8 +109,9 @@ function silentWav(): Blob {
 export function micSession(open: boolean): void {
   micOpen = open;
   setSession(open ? "play-and-record" : "playback");
-  // the context was set up for the microphone's route (on iPhone it can stay on the earpiece)
-  if (!open) stale = true;
+  // on iPhone the context was set up for the microphone's route and can stay on the earpiece;
+  // elsewhere a new context after every take only made each start slower
+  if (!open && IOS) stale = true;
 }
 
 /**
@@ -152,7 +158,9 @@ function watchDevices(): void {
  */
 export function ctx(fresh = false): AudioContext {
   // replaced when the output changed, or when it is stuck (iPhone: "interrupted" after a call or a route change)
-  if (ac && fresh && (stale || ac.state !== "running") && canRebuild()) {
+  // (a merely "suspended" context elsewhere comes back with resume(), no need for a new one)
+  const stuck = ac && ((ac.state as string) === "interrupted" || (IOS && ac.state !== "running"));
+  if (ac && fresh && (stale || stuck) && canRebuild()) {
     const old = ac;
     ac = null;
     for (const b of Object.keys(buses) as Bus[]) delete buses[b];

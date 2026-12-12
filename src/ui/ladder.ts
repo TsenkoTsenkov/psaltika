@@ -2,7 +2,7 @@
  * The ladder tab: drills for knowing the scale from Ни to Ни′ cold, and for always
  * knowing which octave the voice is in.
  */
-import { MIC_MSG, mic } from "../audio/mic";
+import { MIC_LOST, MIC_MSG, mic } from "../audio/mic";
 import { ctx, hush, tone } from "../audio/synth";
 import { scoreSteps } from "../core/game";
 import { lowDrill, lowGoal } from "../core/range";
@@ -115,17 +115,29 @@ export function renderLadder(): void {
   if (!run) view(null, null);
 }
 
+let starting = false;
+
 async function start(d: Drill): Promise<void> {
-  if (run) return;
+  if (run || starting) return;
   colours();
   msg("", "ldmsg");
   ctx(true);
+  starting = true;
+  let ok = false;
   try {
-    await mic.start(micOpts(d.lo - 2, d.hi + 2));
+    ok = await mic.start(micOpts(d.lo - 2, d.hi + 2));
   } catch {
     msg(MIC_MSG, "ldmsg");
-    return;
+  } finally {
+    starting = false;
   }
+  // a refused microphone, or the tab was left while the permission prompt was open
+  if (!ok) return;
+  mic.onLost = () => {
+    if (!run) return;
+    run.step.stop(true);
+    msg(MIC_LOST, "ldmsg");
+  };
   $("ldres").classList.add("hide");
   $("drills").classList.add("hide");
   $("ldstop").classList.remove("hide");

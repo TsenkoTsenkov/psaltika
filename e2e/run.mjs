@@ -380,6 +380,59 @@ const scenarios = {
     await close();
   },
 
+  /**
+   * Impatient hands: a slow permission prompt, double clicks, leaving the tab while the
+   * microphone is still opening. Only one run may start, and no microphone may stay on.
+   */
+  async races() {
+    const { page, errors, close } = await open({ mode: "time" });
+    await page.evaluate(() => {
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.__tracks = [];
+      window.__gum = 0;
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        window.__gum++;
+        await new Promise((r) => setTimeout(r, 700));
+        const s = await real(c);
+        window.__tracks.push(...s.getTracks());
+        return s;
+      };
+    });
+    const live = () => page.evaluate(() => window.__tracks.filter((t) => t.readyState === "live").length);
+    // a double click while the prompt is open starts one run
+    await page.click("#go");
+    await page.click("#go", { force: true });
+    await page.waitForFunction(() => window.psaltika.state().running, null, { timeout: 15000 });
+    await page.waitForTimeout(1200);
+    check("double click: one microphone", (await live()) === 1, String(await live()));
+    await page.click("#go");
+    await idle(page, 5000);
+    await page.waitForTimeout(100);
+    check("stop: microphone closed", (await live()) === 0, String(await live()));
+    // leaving the tab while the microphone opens: nothing keeps running
+    await page.click("#go");
+    await page.click('#tabs button[data-t="lad"]');
+    await page.waitForTimeout(1500);
+    check("tab left during the prompt: not running", !(await page.evaluate(() => window.psaltika.state().running)));
+    check("tab left during the prompt: microphone closed", (await live()) === 0, String(await live()));
+    // the same for a ladder drill, started twice
+    await page.click('[data-drill="up"]');
+    await page.click('[data-drill="up"]', { force: true }).catch(() => {});
+    await page.waitForFunction(() => window.psaltika.state().running, null, { timeout: 15000 });
+    await page.waitForTimeout(1000);
+    check("ladder double click: one microphone", (await live()) === 1, String(await live()));
+    await page.click('#tabs button[data-t="voice"]');
+    await page.waitForTimeout(200);
+    check("ladder left: microphone closed", (await live()) === 0, String(await live()));
+    // the voice tab: the ison stops when the tab is left, even with the microphone off
+    await page.click("#tison");
+    await page.click('#tabs button[data-t="ear"]');
+    await page.click('#tabs button[data-t="voice"]');
+    check("voice ison stops with the tab", /изкл/.test(await text(page, "#tison")), await text(page, "#tison"));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
   /** Phone width: nothing overflows. */
   async mobile() {
     const { page, errors, close } = await open({ mode: "coach" }, { width: 390, height: 800 });
