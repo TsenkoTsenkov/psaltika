@@ -7,7 +7,7 @@
 import { mic, type MicFrame } from "../audio/mic";
 import { ctx, drone, hush, now, tone } from "../audio/synth";
 import { centsOf, degCents, hzOfDeg, nearestDeg } from "../core/scale";
-import { median } from "./dom";
+import { StepJudge } from "../core/step";
 import { S } from "./state";
 
 export interface StepResult {
@@ -39,6 +39,8 @@ export interface StepTick {
   hold: number;
   sustaining: boolean;
   level: number;
+  /** No sound has come from the microphone for a while (the system paused the audio). */
+  stalled: boolean;
 }
 
 export interface StepOpts {
@@ -61,24 +63,17 @@ export class StepRunner {
   private i = -1;
   private from = 0;
   private t0 = 0;
-  private hold = 0;
-  private seen = 0;
-  private landing: number[] = [];
-  private first: number | null = null;
-  private firstOct = 0;
-  private firstDeg: number | null = null;
-  private sus: { t: number; c: number }[] | null = null;
-  private susStart = 0;
-  private silent = 0;
   private raf = 0;
   private alive = false;
   private last: MicFrame | null = null;
+  private readonly judge: StepJudge;
   readonly done: StepResult[] = [];
   get degs(): readonly number[] {
     return this.o.degs;
   }
 
   constructor(private readonly o: StepOpts) {
+    this.judge = new StepJudge({ tol: S.ptol, holdSec: o.holdSec ?? 0.6, sustain: o.sustain });
     if (o.prior) {
       this.done.push(...o.prior);
       this.i = o.prior.length - 1;
@@ -91,21 +86,30 @@ export class StepRunner {
     this.alive = true;
     // heard only while the ison is switched on, so it can be toggled during the drill
     drone(S.ni, a.currentTime + 0.05, 1800, 0.04);
-    mic.onLive = (f) => this.frame(f);
+    // the needle follows the look-ahead-free estimate; the judging uses the settled frames
+    // (50 ms later, with octave slips already corrected), every one of them, in order
+    mic.onLive = (f) => {
+      this.last = f;
+    };
+    mic.onSettled = (f) => this.frame(f);
     this.next();
     const loop = () => {
       if (!this.alive) return;
       const f = this.last;
       const listening = now() < this.from;
-      const need = this.sus ? this.o.sustain || 1 : this.o.holdSec ?? 0.6;
+      const stalled = mic.stalled();
+      // the context was suspended by the system (a call, a route change): ask it to go on
+      if (stalled) ctx();
+      const voiced = !stalled && f && f.hz > 0;
       this.o.onTick({
         i: this.i,
         deg: this.o.degs[this.i],
         listening,
-        cents: !listening && f && f.hz > 0 ? centsOf(f.hz, S.ni) : null,
-        hold: Math.min(1, (this.sus ? now() - this.susStart : this.hold) / need),
-        sustaining: !!this.sus,
-        level: f ? f.rms : 0,
+        cents: voiced ? centsOf((f as MicFrame).hz, S.ni) : null,
+        hold: this.judge.progress(),
+        sustaining: this.judge.sustaining,
+        level: f && !stalled ? f.rms : 0,
+        stalled,
       });
       this.raf = requestAnimationFrame(loop);
     };
@@ -140,44 +144,33 @@ export class StepRunner {
     }
     const a = ctx();
     const deg = this.o.degs[this.i];
-    this.hold = 0;
-    this.seen = 0;
-    this.landing = [];
-    this.first = null;
-    this.firstOct = 0;
-    this.firstDeg = null;
-    this.sus = null;
-    this.silent = 0;
     if (this.o.guide) tone(hzOfDeg(deg, S.ni, S.steps), a.currentTime + 0.05, 0.7, 0.11);
-    this.from = a.currentTime + (this.o.guide ? 0.95 : 0.25);
+    // without a guide the next note is asked for at once: the singer simply moves on
+    this.from = a.currentTime + (this.o.guide ? 0.95 : 0.15);
     this.t0 = this.from;
+    this.judge.next(degCents(deg, S.steps), this.from);
     this.o.onNote(this.i, deg);
   }
 
   private finishNote(skipped: boolean): void {
     const deg = this.o.degs[this.i];
-    const found = this.sus ? this.susStart : now();
-    const r: StepResult = { i: this.i, deg, first: this.first, octave: this.firstOct, sungDeg: this.firstDeg, time: found - this.t0, skipped };
-    if (this.sus && this.sus.length >= 30) {
-      const c = this.sus.map((x) => x.c);
-      const m = median(c);
-      const third = Math.floor(c.length / 3);
-      r.held = m - degCents(deg, S.steps);
-      r.drift = median(c.slice(-third)) - median(c.slice(0, third));
-      // unsteadiness is what is left once the slow slide is taken out
-      const n = c.length;
-      const mx = (n - 1) / 2;
-      const my = c.reduce((a, b) => a + b, 0) / n;
-      let nu = 0;
-      let de = 0;
-      for (let j = 0; j < n; j++) {
-        nu += (j - mx) * (c[j] - my);
-        de += (j - mx) ** 2;
-      }
-      const slope = de ? nu / de : 0;
-      const res = c.map((x, j) => x - (my + slope * (j - mx)));
-      const mr = median(res);
-      r.wobble = 1.4826 * median(res.map((x) => Math.abs(x - mr)));
+    const j = this.judge;
+    const first = j.first;
+    const found = j.found ?? now();
+    const r: StepResult = {
+      i: this.i,
+      deg,
+      first: first ? first.err : null,
+      octave: first ? first.octave : 0,
+      sungDeg: first ? nearestDeg(first.cents, S.steps).deg : null,
+      time: Math.max(0, found - this.t0),
+      skipped,
+    };
+    const h = j.held();
+    if (h) {
+      r.held = h.held;
+      r.drift = h.drift;
+      r.wobble = h.wobble;
     }
     this.done.push(r);
     this.o.onResult?.(r);
@@ -186,52 +179,7 @@ export class StepRunner {
 
   private frame(f: MicFrame): void {
     if (!this.alive) return;
-    this.last = f;
-    if (now() < this.from) return;
-    const deg = this.o.degs[this.i];
-    const tc = degCents(deg, S.steps);
-    const c = f.hz > 0 ? centsOf(f.hz, S.ni) : null;
-    const dt = 0.01;
-    if (this.sus) {
-      // measuring a held note: it ends after `sustain` seconds, or when the voice stops
-      if (c != null && Math.abs(c - tc) < 150) {
-        this.sus.push({ t: f.t, c });
-        this.silent = 0;
-      } else this.silent += dt;
-      if (now() - this.susStart >= (this.o.sustain || 0) || this.silent > 0.5) this.finishNote(false);
-      return;
-    }
-    if (c == null) {
-      this.hold = Math.max(0, this.hold - dt);
-      return;
-    }
-    // the first landing: skip the attack, then take the median of the next tenth of a second
-    this.seen++;
-    if (this.first == null && this.seen > 4) {
-      this.landing.push(c);
-      if (this.landing.length >= 10) {
-        const m = median(this.landing);
-        let e = m - tc;
-        const oct = Math.round(e / 1200);
-        if (oct !== 0 && Math.abs(e - oct * 1200) < 150) {
-          this.firstOct = oct < 0 ? -1 : 1;
-          e -= oct * 1200;
-        }
-        this.first = e;
-        this.firstDeg = nearestDeg(m, S.steps).deg;
-      }
-    }
-    if (Math.abs(c - tc) <= S.ptol) this.hold += dt;
-    else this.hold = Math.max(0, this.hold - 2 * dt);
-    if (this.hold >= (this.o.holdSec ?? 0.6)) {
-      if (this.first == null) {
-        this.first = median(this.landing.length ? this.landing : [c]) - tc;
-        this.firstDeg = deg;
-      }
-      if (this.o.sustain) {
-        this.sus = [];
-        this.susStart = now();
-      } else this.finishNote(false);
-    }
+    const ev = this.judge.push(f.t, f.hz > 0 ? centsOf(f.hz, S.ni) : null);
+    if (ev === "done") this.finishNote(false);
   }
 }

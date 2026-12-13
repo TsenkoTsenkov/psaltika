@@ -913,8 +913,8 @@ async function startStep(from?: Saved): Promise<void> {
       const now = performance.now();
       if (now - lastHint > 100) {
         lastHint = now;
-        $("nowh").innerHTML = t.listening ? "слушай…" : h && h.cls === "g" ? "дръж… " + "●".repeat(Math.min(5, Math.ceil(t.hold * 5))) : h ? h.text : "&nbsp;";
-        $("nowh").className = "h " + (h ? h.cls : "");
+        $("nowh").innerHTML = t.stalled ? "не идва звук от микрофона… докосни екрана" : t.listening ? "слушай…" : h && h.cls === "g" ? "дръж… " + "●".repeat(Math.min(5, Math.ceil(t.hold * 5))) : h ? h.text : "&nbsp;";
+        $("nowh").className = "h " + (t.stalled ? "r" : h ? h.cls : "");
       }
       drawHand($<HTMLCanvasElement>("hand"), 2, null, false, "без време");
       drawLadder($<HTMLCanvasElement>("exlad"), { lo, hi, steps: S.steps, tol: S.ptol, target: t.deg, voice: t.cents });

@@ -52,6 +52,10 @@ Vite + TypeScript (strict), no framework, no backend.
 - `mic.start()` resolves `false` when it was overtaken (stopped, started again, tab left while
   the permission prompt was open): callers return quietly. Every tab guards its start button
   while the microphone opens; `e2e races` checks that no microphone stays on.
+- Note-by-note judging (ladder, "Нота по нота") lives in `src/core/step.ts` and runs on the
+  mic's settled frames, timed by their own timestamps, never by `now()` or a fixed frame step.
+  It must keep listening across notes (singers sing legato); `tests/step.test.ts` drives it in a
+  closed loop through the real pitch engine.
 - Code that runs every animation frame writes the DOM only through `setText`/`setHtml` and
   reads sizes only through `boxSize`/`fit` (cached), never `clientWidth` directly.
 

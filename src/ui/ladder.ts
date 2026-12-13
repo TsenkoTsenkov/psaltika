@@ -193,8 +193,8 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
       if (now - lastHint > 100) {
         lastHint = now;
         const dots = "●".repeat(Math.max(1, Math.ceil(t.hold * 5))) + "○".repeat(5 - Math.max(1, Math.ceil(t.hold * 5)));
-        $("ldh").innerHTML = t.listening ? "слушай…" : t.sustaining ? "дръж равно " + dots : h && h.cls === "g" ? "дръж… " + dots : h ? h.text : "&nbsp;";
-        $("ldh").className = "h " + (t.sustaining ? "g" : h ? h.cls : "");
+        $("ldh").innerHTML = t.stalled ? "не идва звук от микрофона… докосни екрана" : t.listening ? "слушай…" : t.sustaining ? "дръж равно " + dots : h && h.cls === "g" ? "дръж… " + dots : h ? h.text : "&nbsp;";
+        $("ldh").className = "h " + (t.stalled ? "r" : t.sustaining ? "g" : h ? h.cls : "");
       }
       view(t.deg, t.cents, d);
     },
