@@ -460,6 +460,63 @@ const scenarios = {
     await close();
   },
 
+  /** Phone: singing opens the full-screen view (big note, neumes, buttons); it closes when singing ends. */
+  async focus() {
+    const vis = (page, sel) =>
+      page.evaluate((s) => {
+        const r = document.querySelector(s).getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1;
+      }, sel);
+    const focused = (page) => page.evaluate(() => document.body.classList.contains("focus"));
+    {
+      const { page, errors, close } = await open({ mode: "coach" }, { width: 390, height: 700 });
+      await go(page, "#go");
+      check("singing on a phone opens the full-screen view", await focused(page));
+      check("the tabs are put away", !(await page.locator("#tabs").isVisible()));
+      for (const sel of ["#nown", "#ndl", "#sheet", "#go", "#exfsx"]) check(`${sel} is on screen`, await vis(page, sel));
+      const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+      check("nothing overflows the screen", over[0] <= 1 && over[1] <= 1, over.join(","));
+      const big = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById("nown")).fontSize));
+      check("the note is drawn large", big >= 64, big + "px");
+      await shot(page, "focus-ex");
+      await page.click("#exfsx");
+      check("✕ closes the view, singing goes on", !(await focused(page)) && (await page.evaluate(() => window.psaltika.state().running)));
+      await page.click("#go");
+      await idle(page, 5000);
+      await page.click("#exfs");
+      check("⛶ opens the view by hand", await focused(page));
+      await go(page, "#go");
+      await page.click("#go");
+      await idle(page, 5000);
+      check("stopping closes the view", !(await focused(page)));
+      await page.click('#tabs button[data-t="lad"]');
+      await page.click('[data-drill="up"]');
+      await page.waitForFunction(() => window.psaltika.state().running, null, { timeout: 15000 });
+      check("a ladder drill opens the view", await focused(page));
+      for (const sel of ["#ldn", "#ldndl", "#ladcv", "#ldstop"]) check(`${sel} is on screen`, await vis(page, sel));
+      await shot(page, "focus-lad");
+      await page.click("#ldstop");
+      await idle(page, 5000);
+      check("stopping the drill closes the view", !(await focused(page)));
+      check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+      await close();
+    }
+    {
+      const { page, close } = await open({ mode: "coach", focus: "never" }, { width: 390, height: 700 });
+      await go(page, "#go");
+      check('"never" keeps the normal page on a phone', !(await focused(page)));
+      await page.click("#go");
+      await close();
+    }
+    {
+      const { page, close } = await open({ mode: "coach" });
+      await go(page, "#go");
+      check("a wide screen keeps the normal page", !(await focused(page)));
+      await page.click("#go");
+      await close();
+    }
+  },
+
   /** A release published while the page is open is noticed: a banner while in front, a reload on return. */
   async update() {
     const c = await browser.newContext({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });

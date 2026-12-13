@@ -29,6 +29,8 @@ export interface Settings {
   passes: number;
   /** Lesson: play the phrase after a failed take. */
   demo: boolean;
+  /** Full-screen singing view: on phones only, always, or never. */
+  focus: "auto" | "always" | "never";
 }
 
 export const DEF: Settings = {
@@ -48,6 +50,7 @@ export const DEF: Settings = {
   strict: false,
   passes: 2,
   demo: true,
+  focus: "auto",
 };
 
 const PRE = "psaltika3";

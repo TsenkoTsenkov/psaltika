@@ -7,6 +7,7 @@ import { ctx, hush, tone } from "../audio/synth";
 import { scoreSteps } from "../core/game";
 import { lowDrill, lowGoal } from "../core/range";
 import { degName, hzOfDeg, mod7, NAMES, octaveLabel } from "../core/scale";
+import { focusEnd, focusStart } from "./focus";
 import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
@@ -205,6 +206,7 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
     onDone: (res, aborted) => {
       const paused = !!run?.paused;
       run = null;
+      focusEnd("lad");
       // a finished drill is not offered again; a stopped one can be continued
       if (!aborted) forgetProgress();
       $("drills").classList.remove("hide");
@@ -315,12 +317,20 @@ export function initLadder(): void {
   $("drills").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-drill]");
     const d = b && DRILLS.find((x) => x.id === b.dataset.drill);
-    if (d) void start(d);
+    if (!d) return;
+    focusStart("lad");
+    void start(d).finally(() => {
+      if (!run) focusEnd("lad");
+    });
   });
   $("ldstop").onclick = stopLadder;
   $("ldresume").onclick = () => {
     const p = savedProgress();
-    if (p) void start(p.d, p.s);
+    if (!p) return;
+    focusStart("lad");
+    void start(p.d, p.s).finally(() => {
+      if (!run) focusEnd("lad");
+    });
   };
   $("ldison").onclick = toggleIson;
   $("ldskip").onclick = () => run?.step.skip();

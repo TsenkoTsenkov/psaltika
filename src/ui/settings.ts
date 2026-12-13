@@ -33,6 +33,7 @@ export function syncForm(): void {
   $<HTMLSelectElement>("strict").value = S.strict ? "1" : "0";
   $<HTMLSelectElement>("passes").value = String(S.passes);
   $<HTMLSelectElement>("demo").value = S.demo ? "1" : "0";
+  $<HTMLSelectElement>("focusm").value = S.focus;
   const key = S.steps.join(",");
   const preset = $<HTMLSelectElement>("preset");
   if (!preset.options.length) {
@@ -83,6 +84,7 @@ export function initSettings(): void {
   sel("strict", (v) => (S.strict = v === "1"));
   sel("passes", (v) => (S.passes = Math.max(1, Math.min(3, +v || 2))));
   sel("demo", (v) => (S.demo = v === "1"));
+  sel("focusm", (v) => (S.focus = v === "always" || v === "never" ? v : "auto"));
   $<HTMLSelectElement>("preset").onchange = (e) => {
     const v = (e.target as HTMLSelectElement).value;
     if (v !== "custom") {

@@ -14,6 +14,7 @@ import { phrases, type Phrase } from "../core/phrases";
 import { PitchEngine } from "../core/pitch/engine";
 import { centsOf, degCents, degName, hzOfDeg, mod7, NAMES } from "../core/scale";
 import { align, judge, scoreNotes, type Frame, type NoteResult } from "../core/scoring";
+import { focusEnd, focusStart } from "./focus";
 import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, setHtml, setText, signed } from "./dom";
 import { drawHand, drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
@@ -95,6 +96,7 @@ export function select(): void {
   halt();
   cur = allEx().find((e) => e.id === $<HTMLSelectElement>("pick").value) || EXERCISES[0];
   LS.set("last", cur.id);
+  $("exfst").textContent = cur.n;
   P = parse(cur.s);
   PH = phrases(P);
   last = null;
@@ -937,6 +939,7 @@ async function startStep(from?: Saved): Promise<void> {
 }
 
 function resetButtons(): void {
+  focusEnd("ex");
   $("go").textContent = "● Пей";
   $("go").classList.add("pri");
   $<HTMLButtonElement>("listen").disabled = false;
@@ -1184,14 +1187,22 @@ export function initExercise(): void {
       else stop(run.kind !== "step");
       return;
     }
-    void (S.mode === "step" ? startStep() : S.mode === "coach" ? startCoach() : S.mode === "loop" ? startLoop() : startTimed(true));
+    focusStart("ex");
+    void (S.mode === "step" ? startStep() : S.mode === "coach" ? startCoach() : S.mode === "loop" ? startLoop() : startTimed(true)).finally(() => {
+      // the microphone was refused or the start was overtaken
+      if (!run) focusEnd("ex");
+    });
   };
   $("listen").onclick = () => {
     if (!run && !starting) void startTimed(false);
   };
   $("resume").onclick = () => {
     const s = run || starting ? null : savedProgress();
-    if (s) void (s.kind === "coach" ? startCoach(s) : s.kind === "loop" ? startLoop(s) : startStep(s));
+    if (!s) return;
+    focusStart("ex");
+    void (s.kind === "coach" ? startCoach(s) : s.kind === "loop" ? startLoop(s) : startStep(s)).finally(() => {
+      if (!run) focusEnd("ex");
+    });
   };
   $("skip").onclick = () => {
     if (!run) return;
