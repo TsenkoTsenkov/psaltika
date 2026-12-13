@@ -53,6 +53,8 @@ export interface StepOpts {
   onTick: (t: StepTick) => void;
   onResult?: (r: StepResult) => void;
   onDone: (res: StepResult[], aborted: boolean) => void;
+  /** Go on from saved progress: the results of the notes already sung, in order. */
+  prior?: StepResult[];
 }
 
 export class StepRunner {
@@ -72,8 +74,16 @@ export class StepRunner {
   private alive = false;
   private last: MicFrame | null = null;
   readonly done: StepResult[] = [];
+  get degs(): readonly number[] {
+    return this.o.degs;
+  }
 
-  constructor(private readonly o: StepOpts) {}
+  constructor(private readonly o: StepOpts) {
+    if (o.prior) {
+      this.done.push(...o.prior);
+      this.i = o.prior.length - 1;
+    }
+  }
 
   /** The microphone must already be running. */
   start(): void {

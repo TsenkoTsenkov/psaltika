@@ -39,3 +39,32 @@ describe("a lesson survives a page reload", () => {
     expect(Coach.restore(null, 3)).toBeNull();
   });
 });
+
+import { KEEP_MS, validStepSave } from "../src/core/progress";
+
+describe("a note-by-note run survives a page reload", () => {
+  const now = 1_800_000_000_000;
+  const degs = [0, 1, 2, 3, 2, 1, 0];
+  const done = [
+    { i: 0, deg: 0, first: 3 },
+    { i: 1, deg: 1, first: -8 },
+  ];
+  const ok = { degs, done, at: now - 1000 };
+
+  it("accepts progress that went through JSON", () => {
+    expect(validStepSave(JSON.parse(JSON.stringify(ok)), undefined, now)).toBe(true);
+    expect(validStepSave(ok, degs, now)).toBe(true);
+    expect(validStepSave({ ...ok, done: [] }, degs, now)).toBe(true);
+  });
+
+  it("refuses progress that is old, finished, broken or for other notes", () => {
+    expect(validStepSave(null, undefined, now)).toBe(false);
+    expect(validStepSave({ ...ok, at: now - KEEP_MS - 1 }, undefined, now)).toBe(false);
+    expect(validStepSave({ ...ok, done: degs.map((deg, i) => ({ i, deg })) }, undefined, now)).toBe(false);
+    expect(validStepSave({ ...ok, done: [{ i: 1, deg: 1 }] }, undefined, now)).toBe(false);
+    expect(validStepSave({ ...ok, done: [{ i: 0, deg: 5 }] }, undefined, now)).toBe(false);
+    expect(validStepSave(ok, [0, 1, 2], now)).toBe(false);
+    expect(validStepSave({ ...ok, degs: [] }, undefined, now)).toBe(false);
+    expect(validStepSave({ ...ok, degs: [0, "x"] }, undefined, now)).toBe(false);
+  });
+});
