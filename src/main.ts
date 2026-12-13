@@ -14,6 +14,7 @@ import { renderBar } from "./ui/game";
 import { mic } from "./audio/mic";
 import { initUpdate } from "./ui/update";
 import { drawZoom, initDetail } from "./ui/detail";
+import { initFocus } from "./ui/focus";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
@@ -62,6 +63,7 @@ initEar();
 renderBar();
 initSigns();
 initSettings();
+initFocus();
 document.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.t as string)));
 syncForm();
 syncToggles();

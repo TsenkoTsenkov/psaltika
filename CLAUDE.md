@@ -56,6 +56,10 @@ Vite + TypeScript (strict), no framework, no backend.
   mic's settled frames, timed by their own timestamps, never by `now()` or a fixed frame step.
   It must keep listening across notes (singers sing legato); `tests/step.test.ts` drives it in a
   closed loop through the real pitch engine.
+- Phones: starting a lesson or a ladder drill opens a full-screen view (`src/ui/focus.ts`, body class
+  `focus`; setting `focus`: auto = phones only, always, never). It hides everything but the note,
+  needle, neumes and main buttons, keeps the screen awake, and closes when singing ends (`e2e focus`).
+  A new long-running activity should open it too.
 - Code that runs every animation frame writes the DOM only through `setText`/`setHtml` and
   reads sizes only through `boxSize`/`fit` (cached), never `clientWidth` directly.
 

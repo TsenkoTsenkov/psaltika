@@ -129,5 +129,91 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 #dsum{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
 @media(max-width:600px){.fig.zoom{height:260px}}
 .card .v.sm{font-size:17px;line-height:1.35;white-space:normal}
+
+/* ---- phones ---- */
+.fbar{display:none}
+.ctl .fsb{font-size:20px;padding:8px 12px}
+@media(max-width:600px){
+  h1{font-size:23px}
+  .sub.intro{display:none}
+  nav{margin:8px 0 10px}
+  nav button{padding:10px 9px;font-size:15px}
+  .now{padding:10px 12px}
+  .now .t{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ctl.main button{flex:1 1 auto}
+  .ctl.main .fsb{flex:0 0 auto}
+  /* the toggles: one row of small chips that scrolls sideways, not a wall of buttons */
+  .ctl.tg{flex-wrap:nowrap;overflow-x:auto;margin-top:-4px;padding-bottom:4px;scrollbar-width:none}
+  .ctl.tg::-webkit-scrollbar{display:none}
+  .ctl.tg>*{flex:none;font-size:14px;min-height:40px;padding:6px 11px;white-space:nowrap}
+}
+
+/* ---- full-screen singing view (src/ui/focus.ts) ---- */
+body.focus{overflow:hidden}
+body.focus .wrap{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:0 max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+body.focus .wrap>h1,body.focus .wrap>.sub,body.focus #game,body.focus nav,body.focus .pop{display:none!important}
+body.focus .wrap>section{flex:1;min-height:0;display:flex;flex-direction:column}
+body.focus .fbar{display:flex;align-items:center;gap:10px;flex:none;padding:max(6px,env(safe-area-inset-top)) 0 2px}
+body.focus .fbar b{flex:1;font-size:15px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.focus .fbar button{flex:none;min-height:40px;min-width:44px;padding:4px 10px;font-size:18px;background:none}
+body.focus .ctl .fsb,body.focus .ctl.tg,body.focus #listen{display:none}
+body.focus .ctl.main{flex:none;margin:8px 0 0;flex-wrap:nowrap}
+body.focus .ctl.main button{flex:1 1 0;min-height:58px;font-size:18px;padding:8px 6px}
+body.focus .ctl.main button.hide{display:none}
+body.focus .now .n{font-size:clamp(64px,min(22vw,13vh),140px)}
+body.focus .now .h{font-size:clamp(18px,5vw,26px);height:auto;min-height:1.4em}
+body.focus .now .t{font-size:14px}
+body.focus .needle{height:16px;margin:12px 0 6px}
+body.focus .needle i{height:28px;top:-6px;width:5px}
+
+/* the exercise: note, needle and ladder on top, the neumes below, the buttons at the bottom */
+body.focus #t-ex>:not(.fbar,.stage,#exctl,#msg,#coach,#sheet,.fig){display:none}
+body.focus #t-ex .fbar{order:0}
+body.focus #t-ex .stage{order:1;flex:none;margin:4px 0 8px;height:clamp(140px,30dvh,300px);grid-template-columns:minmax(80px,24%) minmax(0,1fr) minmax(64px,16%)}
+body.focus #t-ex .stage>*{height:100%}
+body.focus #t-ex #msg{order:2;margin:0 0 8px}
+body.focus #t-ex #coach{order:3;flex:none;margin:0 0 8px;padding:8px 12px}
+body.focus #t-ex #coach .st{font-size:15px}
+body.focus #t-ex #coach ul{font-size:14px;max-height:4.6em;overflow-y:auto}
+body.focus #t-ex #sheet{order:4;flex:1 1 0;min-height:110px;max-height:none;margin:0}
+body.focus #t-ex #sheet .nm{font-size:36px;line-height:74px;height:74px}
+body.focus #t-ex #sheet .sg .nn{font-size:14px;height:18px;line-height:18px}
+body.focus #t-ex #sheet .bar{margin-bottom:48px;height:22px}
+body.focus #t-ex .fig{order:5;flex:none;height:clamp(90px,17dvh,220px);margin-top:8px}
+body.focus #t-ex #exctl{order:6}
+@media(max-height:640px){body.focus #t-ex .fig{display:none}}
+/* a phone on its side: the stage on the left, the lesson and the neumes on the right */
+@media(orientation:landscape) and (max-height:500px){
+  body.focus #t-ex{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:10px}
+  body.focus #t-ex .fbar{grid-column:1/-1;grid-row:1}
+  body.focus #t-ex .stage{grid-column:1;grid-row:2/-1;height:auto;margin:0}
+  body.focus #t-ex #msg{grid-column:2;grid-row:2;margin:0 0 6px}
+  body.focus #t-ex #coach{grid-column:2;grid-row:3;margin:0 0 6px;padding:6px 10px}
+  body.focus #t-ex #coach ul{display:none}
+  body.focus #t-ex #sheet{grid-column:2;grid-row:4;min-height:0}
+  body.focus #t-ex #exctl{grid-column:2;grid-row:5;margin-top:6px}
+  body.focus #t-ex .fig{display:none}
+  body.focus .ctl.main button{min-height:46px;font-size:16px}
+}
+
+/* the ladder: the note and its needle large, the ladder beside it as tall as the screen */
+body.focus #t-lad>.sub{display:none}
+body.focus #t-lad .split{flex:1;min-height:0;margin:4px 0 0;grid-template-columns:minmax(0,1fr) clamp(96px,26vw,200px)}
+body.focus #t-lad .split>div:first-child{display:flex;flex-direction:column;min-height:0}
+body.focus #t-lad .split>div:first-child>:not(#ldnow,.ctl.main,.msg){display:none}
+body.focus #t-lad #ldnow{flex:1;min-height:0;order:0}
+body.focus #t-lad .msg{order:1;margin:8px 0 0}
+body.focus #t-lad .ctl.main{order:2;flex-wrap:wrap}
+body.focus #t-lad .ctl.main button{flex:1 1 40%}
+body.focus #t-lad .split .lad{position:relative;top:auto;height:auto;align-self:stretch}
+body.focus #t-lad .now .n{font-size:clamp(80px,min(30vw,20vh),190px)}
+body.focus #t-lad .now .o{font-size:16px;height:auto}
+.now.big{height:auto;padding:16px}
+@media(orientation:landscape) and (max-height:500px){
+  body.focus #t-lad .ctl.main{flex-wrap:nowrap}
+  body.focus #t-lad .ctl.main button{flex:1 1 0;min-height:46px;font-size:16px}
+  body.focus #t-lad .now .n{font-size:clamp(56px,16vh,120px)}
+  body.focus #t-lad #ldnow{padding:10px 16px}
+}
 .gl td{white-space:normal;vertical-align:middle}.gl .nm{font-size:24px;line-height:40px;height:40px}
 #t-signs li{margin:4px 0}
