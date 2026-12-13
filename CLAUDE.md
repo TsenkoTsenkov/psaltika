@@ -42,6 +42,9 @@ Vite + TypeScript (strict), no framework, no backend.
 - `infra/headers.json` and the headers in `infra/psaltika.yml` must stay identical
   (tested); `vite preview` serves the same headers so e2e runs under the production CSP.
 - `window.psaltika.state()` exists for the e2e robot; keep it working when changing takes.
+- Sung takes (pitch frames + scores) are kept in IndexedDB, last 80 (`src/ui/takes.ts`).
+  The export format `psaltika-takes` is defined in `src/core/analysis.ts`; owners keep
+  exported files, so `fromJSON` must keep reading older versions.
 - `mic.start()` resolves `false` when it was overtaken (stopped, started again, tab left while
   the permission prompt was open): callers return quietly. Every tab guards its start button
   while the microphone opens; `e2e races` checks that no microphone stays on.

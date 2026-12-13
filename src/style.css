@@ -123,3 +123,9 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 .guide li{margin:4px 0}
 #earbtns button{flex:1 1 70px}
 .update{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fig.zoom{height:320px}.fig.zoom canvas{touch-action:pan-y;cursor:grab}
+.filebtn{position:relative;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;cursor:pointer;color:var(--ink);font-size:16px;font-weight:600;background:var(--card)}
+.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
+#dsum{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
+@media(max-width:600px){.fig.zoom{height:260px}}
+.card .v.sm{font-size:17px;line-height:1.35;white-space:normal}
