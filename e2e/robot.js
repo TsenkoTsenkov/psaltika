@@ -4,7 +4,8 @@
  * window.__robot.rule(state) may return cents to sing off by, or null to stay silent.
  */
 (() => {
-  const robot = { rule: null, glide: null, log: [] };
+  // legato: keep singing the last note while the app plays the next one, as a singer does
+  const robot = { rule: null, glide: null, legato: false, log: [] };
   window.__robot = robot;
   let rc = null;
   let osc = null;
@@ -60,8 +61,9 @@
         if (st.targetHz) {
           const c = robot.rule ? robot.rule(st) : 0;
           if (c != null) hz = st.targetHz * 2 ** (c / 1200);
-        }
+        } else if (robot.legato && st.running) hz = lastHz;
       }
+      lastHz = hz;
       if (hz) {
         osc.frequency.setTargetAtTime(hz, t, on ? 0.012 : 0.001);
         gain.gain.setTargetAtTime(0.25, t, 0.012);

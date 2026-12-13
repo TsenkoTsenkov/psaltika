@@ -237,7 +237,9 @@ export class PitchEngine {
       this.noise = this.noiseInit === 0 ? rms : Math.min(this.noise, rms);
       this.noiseInit++;
     } else this.noise = Math.min(this.noise * 1.0002, rms);
-    const gate = Math.max(0.0008, this.noise * 2);
+    // capped: a floor learnt while the singer was already singing (the microphone opened
+    // mid-note) must not gate the voice out until the next pause
+    const gate = Math.max(0.0008, Math.min(PitchEngine.GATE_MAX, this.noise * 2));
 
     let tSpan = this.Wf;
     if (this.nDec >= this.needDec && rms > gate) {
@@ -376,6 +378,9 @@ export class PitchEngine {
     const sh = den > 0 ? (0.5 * (bestPrev - bestNext)) / den : 0;
     return best + Math.max(-1, Math.min(1, sh));
   }
+
+  /** Highest level gate (band rms): a quiet voice a metre from a laptop is about 0.01. */
+  private static readonly GATE_MAX = 0.005;
 
   /** Dip depth at which a frame is as likely voiced as not, and how sharp that boundary is. */
   private static readonly V_MID = 0.25;

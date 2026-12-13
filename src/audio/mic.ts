@@ -41,6 +41,9 @@ export class Mic {
   private gen = 0;
   /** The audio session was switched for the microphone (see micSession). */
   private session = false;
+  /** performance.now() of the last message from the worklet (0 = none yet). */
+  private lastMsg = 0;
+  private startedAt = 0;
   /** Latest look-ahead-free frame (for needles and meters). */
   latest: MicFrame | null = null;
   onLive: ((f: MicFrame) => void) | null = null;
@@ -106,6 +109,7 @@ export class Mic {
     this.offset = Math.min(0.5, inLat) + outputLatency() + (o.latencyMs || 0) / 1000;
     node.port.onmessage = (e: MessageEvent<WireMsg>) => {
       const m = e.data;
+      this.lastMsg = performance.now();
       if (m.settled && this.onSettled) for (const f of m.settled) this.onSettled({ t: f[0] - this.offset, hz: f[1], conf: f[2], rms: f[3] });
       if (m.live) {
         this.latest = { t: m.live[0] - this.offset, hz: m.live[1], conf: m.live[2], rms: m.live[3] };
@@ -113,9 +117,20 @@ export class Mic {
       }
     };
     // the microphone was unplugged or taken by another app: say so instead of going quiet
-    if (track) track.onended = () => {
-      if (gen === this.gen && this.onLost) this.onLost();
-    };
+    if (track) {
+      track.onended = () => {
+        if (gen === this.gen && this.onLost) this.onLost();
+      };
+      // muted by the system (a call, Siri, another app recording): the context is usually
+      // suspended with it; ask it to go on as soon as the track comes back
+      track.onunmute = () => {
+        if (gen === this.gen) ctx();
+      };
+    }
+    // a context the system suspended while we listen is resumed at once (no tap needed in
+    // most browsers); if that is refused, stalled() tells the drill to say so
+    this.ctxRef = a;
+    a.addEventListener("statechange", this.onState);
     this.src = a.createMediaStreamSource(stream);
     this.sink = a.createGain();
     this.sink.gain.value = 0;
@@ -123,7 +138,25 @@ export class Mic {
     // a silent path to the output keeps the node pulled in every browser
     node.connect(this.sink).connect(a.destination);
     this.node = node;
+    this.startedAt = performance.now();
+    this.lastMsg = 0;
     return true;
+  }
+
+  private ctxRef: AudioContext | null = null;
+  private readonly onState = (): void => {
+    const a = this.ctxRef;
+    if (a && this.node && a.state !== "running" && a.state !== "closed") void a.resume().catch(() => undefined);
+  };
+
+  /**
+   * No pitch frames have arrived for a while although the microphone is on: the audio
+   * thread is not running (context suspended by the system, device switched).
+   */
+  stalled(): boolean {
+    if (!this.node) return false;
+    const t = performance.now();
+    return t - (this.lastMsg || this.startedAt) > 600;
   }
 
   /** Called when the running microphone disappears (unplugged, taken by another app). */
@@ -135,6 +168,10 @@ export class Mic {
 
   stop(): void {
     this.gen++;
+    if (this.ctxRef) {
+      this.ctxRef.removeEventListener("statechange", this.onState);
+      this.ctxRef = null;
+    }
     if (this.node) {
       this.node.port.postMessage({ stop: true });
       this.node.port.onmessage = null;
@@ -152,6 +189,7 @@ export class Mic {
     }
     if (this.stream) this.stream.getTracks().forEach((t) => {
       t.onended = null;
+      t.onunmute = null;
       t.stop();
     });
     if (this.session) {

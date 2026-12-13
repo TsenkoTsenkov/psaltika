@@ -263,6 +263,19 @@ const scenarios = {
     check("scale alone: 15 of 15 direct", /15 от 15/.test(cards), cards.split("\n")[0]);
     check("per-note table is filled", !/още не е мерена/.test(await text(page, "#ldtab")));
     check("a clean scale earns three stars", /★★★/.test(await text(page, "#ldreward")));
+    // the guided scale sung legato: the voice stays on the old note through the guide tone
+    // and only then moves; that tail must not be taken for the next note's landing
+    await page.evaluate(() => {
+      window.__robot.legato = true;
+    });
+    await go(page, '[data-drill="up"]');
+    await idle(page, 120000);
+    cards = await text(page, "#ldcards");
+    console.log("   ", cards.replace(/\n+/g, " | "));
+    check("legato scale with the guide: 15 of 15 direct", /15 от 15/.test(cards), cards.split("\n")[0]);
+    await page.evaluate(() => {
+      window.__robot.legato = false;
+    });
     // long tones that sag 40 cents over four seconds
     await page.evaluate(() => {
       let k = -1;
@@ -534,6 +547,8 @@ const scenarios = {
     await page.waitForSelector("#detail:not(.hide)", { timeout: 5000 }).catch(() => {});
     check("the take is still there after a reload", (await page.locator("#dtake option").count()) === 1);
     await page.setInputFiles("#ximp", path);
+    // the file is read asynchronously: wait for the answer instead of racing it
+    await page.waitForFunction(() => /Отворих|Това не е експорт/.test(document.getElementById("dmsg")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
     const m = await text(page, "#dmsg");
     check("an export can be opened again", /Отворих 1 опит/.test(m) && (await page.locator("#dtake option").count()) === 2, m);
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
