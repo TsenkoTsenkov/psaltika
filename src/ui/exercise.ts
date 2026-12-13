@@ -22,6 +22,7 @@ import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score 
 import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
 import { addTake } from "./takes";
+import { KEEP_MS, validStepSave, type StepSave } from "../core/progress";
 
 interface Take {
   b0: number;
@@ -517,21 +518,23 @@ async function startTimed(withMic: boolean): Promise<void> {
 }
 
 /* ---------- going on after a reload, or after the page was in the background ---------- */
-/** A lesson or loop in progress, saved after every take. */
+/** A lesson or loop in progress, saved after every take; note by note, after every note. */
 interface Saved {
   id: string;
-  kind: "coach" | "loop";
+  kind: "coach" | "loop" | "step";
   at: number;
   coach?: CoachSnap;
+  step?: StepSave<StepResult>;
   pcts: [number, number[]][];
   tries: number;
 }
-const KEEP_MS = 7 * 24 * 3600 * 1000;
 const coachCfg = () => ({ ...COACH_DEFAULT, passes: S.passes });
 
 function saveProgress(): void {
-  if (!run || (run.kind !== "coach" && run.kind !== "loop")) return;
-  const s: Saved = { id: cur.id, kind: run.kind, at: Date.now(), coach: run.coach?.snapshot(), pcts: [...(run.pcts || new Map<number, number[]>())], tries: run.tries || 0 };
+  if (!run || (run.kind !== "coach" && run.kind !== "loop" && run.kind !== "step")) return;
+  const at = Date.now();
+  const step = run.step ? { degs: [...run.step.degs], done: run.step.done.slice(), at } : undefined;
+  const s: Saved = { id: cur.id, kind: run.kind, at, coach: run.coach?.snapshot(), step, pcts: [...(run.pcts || new Map<number, number[]>())], tries: run.tries || 0 };
   LS.set("resume", s);
 }
 const forgetProgress = (): void => LS.set("resume", null);
@@ -542,6 +545,7 @@ function savedProgress(): Saved | null {
   if (!s || s.id !== cur.id || !(Date.now() - s.at < KEEP_MS) || !Array.isArray(s.pcts)) return null;
   if (s.kind === "coach" && !Coach.restore(s.coach, PH.length, coachCfg())) return null;
   if (s.kind === "loop" && !s.pcts.some(([k, l]) => k === -1 && l.length)) return null;
+  if (s.kind === "step" && !validStepSave(s.step, P.notes.map((n) => n.deg))) return null;
   return s;
 }
 
@@ -549,8 +553,12 @@ function showResume(): void {
   const s = run ? null : savedProgress();
   const b = $("resume");
   b.classList.toggle("hide", !s);
+  // going on is what the singer most likely wants: that button is the red one
+  if (!run && !starting) $("go").classList.toggle("pri", !s);
   if (!s) return;
-  if (s.kind === "coach") {
+  if (s.kind === "step") {
+    b.textContent = `▶ Продължи нота по нота: нота ${s.step!.done.length + 1} от ${P.notes.length}`;
+  } else if (s.kind === "coach") {
     const t = Coach.restore(s.coach, PH.length, coachCfg())!.task();
     b.textContent = "▶ Продължи урока: " + (t.kind === "final" ? "цялото упражнение" : `ред ${t.phrase + 1} от ${PH.length}`);
   } else {
@@ -564,7 +572,7 @@ export function pauseExercise(): void {
   if (!run) return;
   const kind = run.kind;
   stop(true);
-  if ((kind === "coach" || kind === "loop") && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.");
+  if ((kind === "coach" || kind === "loop" || kind === "step") && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.");
 }
 
 /* ---------- the lesson ---------- */
@@ -695,6 +703,7 @@ async function startCoach(from?: Saved): Promise<void> {
   $("again").textContent = "Пак този ред";
   $("again").classList.remove("hide");
   if (!S.hp && S.guide) pop("Без слушалки водещият глас и исонът влизат в микрофона. За точна оценка сложи слушалки и включи „Слушалки“.");
+  saveProgress();
   coachTake();
 }
 
@@ -868,12 +877,20 @@ function finishLoop(): void {
 }
 
 /* ---------- note by note ---------- */
-async function startStep(): Promise<void> {
+function paintStep(r: StepResult): void {
+  const d = $("d" + r.i);
+  if (d) d.style.background = r.skipped ? COL.line : r.octave || Math.abs(r.first ?? 99) > 2 * S.ptol ? COL.red : Math.abs(r.first ?? 99) <= S.ptol ? COL.ok : COL.warn;
+}
+
+async function startStep(from?: Saved): Promise<void> {
   if (!(await startMic())) return;
+  if (!from) forgetProgress();
   last = null;
   frames = [];
   $("res").classList.add("hide");
   renderSheet();
+  const prior = from?.step?.done;
+  prior?.forEach(paintStep);
   setBusy("■ Край");
   $("skip").classList.remove("hide");
   const [lo, hi] = ladRange();
@@ -881,6 +898,7 @@ async function startStep(): Promise<void> {
   const step = new StepRunner({
     degs: P.notes.map((n) => n.deg),
     guide: S.guide,
+    prior,
     onNote: (i, deg) => {
       const n = P.notes[i];
       const it = P.items[n.item];
@@ -902,17 +920,19 @@ async function startStep(): Promise<void> {
       drawLadder($<HTMLCanvasElement>("exlad"), { lo, hi, steps: S.steps, tol: S.ptol, target: t.deg, voice: t.cents });
     },
     onResult: (r) => {
-      const d = $("d" + r.i);
-      if (d) d.style.background = r.skipped ? COL.line : r.octave || Math.abs(r.first ?? 99) > 2 * S.ptol ? COL.red : Math.abs(r.first ?? 99) <= S.ptol ? COL.ok : COL.warn;
+      paintStep(r);
+      saveProgress();
     },
-    onDone: (res) => {
+    onDone: (res, aborted) => {
       run = null;
+      if (!aborted) forgetProgress();
       resetButtons();
       if (res.length) renderStep(res);
       idle();
     },
   });
   run = { kind: "step", raf: 0, timer: 0, step };
+  saveProgress();
   step.start();
 }
 
@@ -1171,7 +1191,7 @@ export function initExercise(): void {
   };
   $("resume").onclick = () => {
     const s = run || starting ? null : savedProgress();
-    if (s) void (s.kind === "coach" ? startCoach(s) : startLoop(s));
+    if (s) void (s.kind === "coach" ? startCoach(s) : s.kind === "loop" ? startLoop(s) : startStep(s));
   };
   $("skip").onclick = () => {
     if (!run) return;

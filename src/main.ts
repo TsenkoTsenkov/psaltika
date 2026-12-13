@@ -2,7 +2,7 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import { $, colours } from "./ui/dom";
 import { debugState, exerciseBusy, fillPick, idle, initExercise, pauseExercise, select, stop, syncToggles } from "./ui/exercise";
-import { initLadder, ladderBusy, ladderTarget, renderLadder, stopLadder } from "./ui/ladder";
+import { initLadder, ladderBusy, ladderTarget, pauseLadder, renderLadder, stopLadder } from "./ui/ladder";
 import { initSettings, syncForm } from "./ui/settings";
 import { initSigns } from "./ui/signs";
 import { hzOfDeg } from "./core/scale";
@@ -22,7 +22,10 @@ function stopAll(pause = false): void {
     if (pause) pauseExercise();
     else stop(true);
   }
-  if (ladderBusy()) stopLadder();
+  if (ladderBusy()) {
+    if (pause) pauseLadder();
+    else stopLadder();
+  }
   stopVoice();
   stopEar();
   stopTap(true);
