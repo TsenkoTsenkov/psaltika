@@ -42,6 +42,10 @@ Vite + TypeScript (strict), no framework, no backend.
 - `infra/headers.json` and the headers in `infra/psaltika.yml` must stay identical
   (tested); `vite preview` serves the same headers so e2e runs under the production CSP.
 - `window.psaltika.state()` exists for the e2e robot; keep it working when changing takes.
+- Work in progress survives a closed laptop or a reload: lessons, loops, note-by-note runs
+  (`resume` in localStorage) and ladder drills (`ladrun`) are saved after every take or note and
+  offered with a red "▶ Продължи" button (`e2e resume`, `e2e resume-steps`). A new long-running
+  activity should do the same.
 - Sung takes (pitch frames + scores) are kept in IndexedDB, last 80 (`src/ui/takes.ts`).
   The export format `psaltika-takes` is defined in `src/core/analysis.ts`; owners keep
   exported files, so `fromJSON` must keep reading older versions.

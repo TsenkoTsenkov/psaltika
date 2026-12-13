@@ -10,7 +10,8 @@ import { degName, hzOfDeg, mod7, NAMES, octaveLabel } from "../core/scale";
 import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
-import { addLadder, LADDER, micOpts, S } from "./state";
+import { addLadder, LADDER, LS, micOpts, S } from "./state";
+import { validStepSave, type StepSave } from "../core/progress";
 import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
 import { toggleIson } from "./exercise";
@@ -81,7 +82,7 @@ const DRILLS: Drill[] = [
   { id: "low", n: "9. Слизане към ниските ноти", t: "По три ноти надолу: Ву Па Ни, Па Ни Зо₋, Ни Зо₋ Ке₋… Пей тихо и отпуснато, без да натискаш. Всеки път приложението пробва с една нота под рекорда ти. Ако не стигаш, „Пропусни нотата“.", degs: () => lowDrill(lowGoal(PROG.low)), guide: true, lo: -6, hi: 3 },
 ];
 
-let run: { step: StepRunner; d: Drill } | null = null;
+let run: { step: StepRunner; d: Drill; paused?: boolean } | null = null;
 export const ladderBusy = (): boolean => !!run;
 /** For automated checks: the note the drill is waiting for. */
 export const ladderTarget = (): { deg: number; i: number } | null => (run ? run.step.target() : null);
@@ -90,7 +91,35 @@ function view(target: number | null, voice: number | null, d?: Drill): void {
   drawLadder($<HTMLCanvasElement>("ladcv"), { lo: d ? d.lo : -1, hi: d ? d.hi : 8, steps: S.steps, tol: S.ptol, target, voice });
 }
 
+/* ---------- going on after a reload, or after the page was in the background ---------- */
+/** A drill in progress, saved after every note. */
+interface LadSave extends StepSave<StepResult> {
+  id: string;
+}
+const KEY = "ladrun";
+function saveProgress(): void {
+  if (!run) return;
+  const s: LadSave = { id: run.d.id, degs: [...run.step.degs], done: run.step.done.slice(), at: Date.now() };
+  LS.set(KEY, s);
+}
+const forgetProgress = (): void => LS.set(KEY, null);
+
+/** The saved drill, if it can be continued. */
+function savedProgress(): { s: LadSave; d: Drill } | null {
+  const s = LS.get<LadSave | null>(KEY, null);
+  const d = s && DRILLS.find((x) => x.id === s.id);
+  return d && validStepSave(s) ? { s, d } : null;
+}
+
+function showResume(): void {
+  const p = run || starting ? null : savedProgress();
+  const b = $("ldresume");
+  b.classList.toggle("hide", !p);
+  if (p) b.textContent = `▶ Продължи: ${p.d.n.replace(/^\d+\.\s*/, "")}, нота ${p.s.done.length + 1} от ${p.s.degs.length}`;
+}
+
 export function renderLadder(): void {
+  showResume();
   const weak = new Set(weakDegrees());
   $("drills").innerHTML = DRILLS.map((d) => {
     let extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
@@ -117,7 +146,7 @@ export function renderLadder(): void {
 
 let starting = false;
 
-async function start(d: Drill): Promise<void> {
+async function start(d: Drill, from?: LadSave): Promise<void> {
   if (run || starting) return;
   colours();
   msg("", "ldmsg");
@@ -139,16 +168,18 @@ async function start(d: Drill): Promise<void> {
     msg(MIC_LOST, "ldmsg");
   };
   $("ldres").classList.add("hide");
+  $("ldresume").classList.add("hide");
   $("drills").classList.add("hide");
   $("ldstop").classList.remove("hide");
   $("ldskip").classList.remove("hide");
-  const degs = d.degs();
+  const degs = from ? from.degs : d.degs();
   let lastHint = 0;
   const step = new StepRunner({
     degs,
     guide: d.guide,
     sustain: d.sustain,
     holdSec: d.holdSec,
+    prior: from?.done,
     onNote: (i, deg) => {
       $("ldn").textContent = degName(deg);
       $("ldt").textContent = `${d.n.replace(/^\d+\.\s*/, "")} · нота ${i + 1} от ${degs.length}`;
@@ -169,23 +200,29 @@ async function start(d: Drill): Promise<void> {
     },
     onResult: (r) => {
       if (!r.skipped && r.deg >= 0 && r.deg <= 7) addLadder(r.deg, r.first, r.octave !== 0);
+      saveProgress();
     },
     onDone: (res, aborted) => {
+      const paused = !!run?.paused;
       run = null;
+      // a finished drill is not offered again; a stopped one can be continued
+      if (!aborted) forgetProgress();
       $("drills").classList.remove("hide");
       $("ldstop").classList.add("hide");
       $("ldskip").classList.add("hide");
-      $("ldt").textContent = aborted ? "Спряно" : "Готово";
+      $("ldt").textContent = paused ? "На пауза" : aborted ? "Спряно" : "Готово";
       $("ldn").textContent = "—";
       $("ldh").innerHTML = "&nbsp;";
       $("ldo").innerHTML = "&nbsp;";
       setNeedle($("ldndl"), null);
       $("ldlvl").style.transform = "scaleX(0)";
-      if (res.some((r) => !r.skipped)) results(res, d);
       renderLadder();
+      if (paused && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.", "ldmsg");
+      else if (res.some((r) => !r.skipped)) results(res, d);
     },
   });
   run = { step, d };
+  saveProgress();
   step.start();
 }
 
@@ -267,6 +304,13 @@ export function stopLadder(): void {
   if (run) run.step.stop(true);
 }
 
+/** The page goes to the background: stop the sound and the microphone, keep the progress. */
+export function pauseLadder(): void {
+  if (!run) return;
+  run.paused = true;
+  run.step.stop(true);
+}
+
 export function initLadder(): void {
   $("drills").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-drill]");
@@ -274,6 +318,10 @@ export function initLadder(): void {
     if (d) void start(d);
   });
   $("ldstop").onclick = stopLadder;
+  $("ldresume").onclick = () => {
+    const p = savedProgress();
+    if (p) void start(p.d, p.s);
+  };
   $("ldison").onclick = toggleIson;
   $("ldskip").onclick = () => run?.step.skip();
   $("ldcmp").onclick = compare;

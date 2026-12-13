@@ -569,6 +569,60 @@ const scenarios = {
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
+
+  /** A ladder drill and an exercise sung note by note go on after a trip to the background and a reload. */
+  async "resume-steps"() {
+    const { page, errors, close } = await open({ mode: "step" });
+    const hide = () =>
+      page.evaluate(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    const show = () =>
+      page.evaluate(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    // the ladder: three notes, then the laptop is closed
+    await page.click('#tabs button[data-t="lad"]');
+    await go(page, '[data-drill="up"]');
+    await page.waitForFunction(() => window.psaltika.state().k >= 3, null, { timeout: 30000 });
+    await hide();
+    await idle(page, 5000);
+    await show();
+    const m = await text(page, "#ldmsg");
+    const b = await text(page, "#ldresume");
+    check("ladder: leaving the page pauses the drill and says how to go on", /Продължи/.test(m) && /нота 4 от 15/.test(b), m + " / " + b);
+    await page.reload();
+    await page.waitForFunction(() => !!window.psaltika);
+    check("ladder: after a reload the drill tab and its progress are there", (await page.locator("#t-lad").isVisible()) && /нота 4 от 15/.test(await text(page, "#ldresume")));
+    await go(page, "#ldresume");
+    await page.waitForTimeout(300);
+    const k = await page.evaluate(() => window.psaltika.state().k);
+    check("ladder: the drill goes on from note 4", /нота 4 от 15/.test(await text(page, "#ldt")), await text(page, "#ldt"));
+    await page.waitForFunction(() => window.psaltika.state().k >= 5, null, { timeout: 30000 });
+    await page.click("#ldstop");
+    await idle(page, 5000);
+    check("ladder: a stopped drill can still be continued", /нота 6 от 15/.test(await text(page, "#ldresume")), String(k));
+    // the exercise note by note
+    await page.click('#tabs button[data-t="ex"]');
+    await go(page, "#go");
+    await page.waitForFunction(() => window.psaltika.state().k >= 2, null, { timeout: 30000 });
+    await hide();
+    await idle(page, 5000);
+    await show();
+    await page.reload();
+    await page.waitForFunction(() => !!window.psaltika);
+    const r = await text(page, "#resume");
+    check("note by note: after a reload it can be continued, as the main button", /нота 3 от/.test(r) && (await page.locator("#resume.pri").isVisible()), r);
+    await go(page, "#resume");
+    await page.waitForTimeout(300);
+    check("note by note: goes on from note 3", (await page.evaluate(() => window.psaltika.state().k)) === 2 || /Нота 3 /.test(await text(page, "#nowt")), await text(page, "#nowt"));
+    await page.click("#go");
+    await idle(page, 5000);
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
 };
 
 try {
