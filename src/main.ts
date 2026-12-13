@@ -13,6 +13,7 @@ import { initEar, renderEarBadges, stopEar } from "./ui/ear";
 import { renderBar } from "./ui/game";
 import { mic } from "./audio/mic";
 import { initUpdate } from "./ui/update";
+import { drawZoom, initDetail } from "./ui/detail";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
@@ -35,7 +36,10 @@ function show(tab: string): void {
   document.querySelectorAll<HTMLElement>("#tabs button").forEach((x) => x.classList.toggle("act", x.dataset.t === tab));
   for (const t of TABS) $("t-" + t).classList.toggle("hide", t !== tab);
   colours();
-  if (tab === "ex") idle();
+  if (tab === "ex") {
+    idle();
+    drawZoom();
+  }
   if (tab === "lad") renderLadder();
   if (tab === "voice") showVoice();
   if (tab === "ear") renderEarBadges();
@@ -45,6 +49,7 @@ function show(tab: string): void {
 
 colours();
 initExercise();
+initDetail();
 initLadder();
 initVoice(() => {
   syncForm();

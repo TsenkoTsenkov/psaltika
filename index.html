@@ -71,6 +71,30 @@
     <div id="worstbox"><h3>Най-слабите места</h3>
     <div class="scroll"><table><thead><tr><th>№</th><th class="tl">Знак</th><th class="tl">Нота</th><th class="tl">Какво изпя</th><th>Височина</th><th>Начало</th></tr></thead><tbody id="worst"></tbody></table></div></div>
   </div>
+  <div id="detail" class="hide">
+    <h2>Как пееш: подробно</h2>
+    <div class="row">
+      <div style="flex:3 1 280px"><label for="dtake">Опит</label><select id="dtake"></select></div>
+      <div><label for="dscope">Статистика и експорт за</label><select id="dscope"><option value="take">избрания опит</option><option value="ex">всички опити на упражнението</option><option value="all">всички записани опити</option></select></div>
+    </div>
+    <div class="ctl">
+      <button id="zout" aria-label="Намали">−</button><button id="zin" aria-label="Увеличи">+</button><button id="zall">Цялото</button><button id="zprev">◀ Нота</button><button id="znext">Нота ▶</button>
+    </div>
+    <div class="fig zoom"><canvas id="zcv"></canvas></div>
+    <p class="hint">Колелцето или два пръста увеличават, влаченето мести. Докосни нота, за да видиш как точно я изпя; двоен клик я увеличава. Сивата ивица около целта е допускът, черточката е кога влезе спрямо удара.</p>
+    <div class="cards" id="dnote"></div>
+    <h3>По ноти, подробно <span class="hint" id="dscopen"></span></h3>
+    <div class="scroll"><table><thead><tr><th class="tl">Нота</th><th>Пъти</th><th>Точни</th><th>Медиана</th><th>Разсейване</th><th>Треперене</th><th>При държане</th><th>Начало → край</th><th>В допуска</th><th>До точен тон</th><th class="tl">Грешки</th><th class="tl">Оценка</th></tr></thead><tbody id="dstats"></tbody></table></div>
+    <p class="hint">Медиана: къде обикновено пееш нотата (+ високо, − ниско). Разсейване: колко различно я пееш от път на път. Треперене: колко мърда тонът вътре в нотата. При държане: колко пада (−) или се качва (+) дългата нота. Начало → край: къде влизаш и къде завършваш нотата.</p>
+    <div class="ctl">
+      <button id="xjson">⤓ JSON (всичко)</button><button id="xcsv">⤓ CSV по ноти</button><button id="xfr">⤓ CSV височина</button><button id="xcopy">⧉ Копирай резюме</button>
+      <label class="filebtn">⇪ Отвори експорт<input type="file" id="ximp" accept=".json,application/json"></label>
+      <button id="xclear">Изтрий записаните опити</button>
+    </div>
+    <div class="msg" id="dmsg"></div>
+    <div id="dsumbox" class="hide"><textarea id="dsum" rows="10" readonly aria-label="Резюме"></textarea></div>
+    <p class="hint">Пазят се последните 80 опита в този браузър. JSON съдържа всичко (височината 100 пъти в секунда), може да се отвори пак тук или да се даде за анализ. Резюмето е кратък текст с числата.</p>
+  </div>
   <h2>История на опитите</h2>
   <div class="scroll"><table><thead><tr><th class="tl">Кога</th><th class="tl">Режим</th><th>Темпо</th><th>Точни ноти</th><th>Ср. отклонение</th><th>Навреме</th><th>Ср. изместване</th></tr></thead><tbody id="hist"></tbody></table></div>
   <p class="hint">Близки резултати опит след опит значат, че пееш постоянно. Изместване + значи закъснение, − значи избързване.</p>

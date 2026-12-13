@@ -65,8 +65,11 @@ export interface ScoreCfg {
   ttol: number;
 }
 
+/** What scoring needs of a note. */
+export type ScoredNote = Pick<Note, "deg" | "t" | "beats">;
+
 /** Score notes[from..to) against the frames. */
-export function scoreNotes(frames: Frame[], notes: Note[], cfg: ScoreCfg, from = 0, to = notes.length): NoteResult[] {
+export function scoreNotes(frames: Frame[], notes: ScoredNote[], cfg: ScoreCfg, from = 0, to = notes.length): NoteResult[] {
   const { spb, steps, ptol, ttol } = cfg;
   const res: NoteResult[] = [];
   for (let k = from; k < to; k++) {
@@ -143,6 +146,8 @@ export interface JudgeCfg {
   ptol: number;
   /** true: every note within the tolerance; false: up to twice the tolerance still passes. */
   strict: boolean;
+  /** Long-note exercise: a held note that moves more than this many cents fails. */
+  hold?: number;
 }
 
 const stepWord = (n: number): string => (Math.abs(n) === 1 ? "една стъпка" : Math.abs(n) + " стъпки");
@@ -168,12 +173,16 @@ export function judge(res: NoteResult[], cfg: JudgeCfg): Verdict {
   }
   for (const r of res) {
     const good = r.status === "ok" || (!cfg.strict && r.status === "near");
-    if (good) continue;
+    const sag = cfg.hold != null && r.drift != null && Math.abs(r.drift) > cfg.hold;
+    if (good && !sag) continue;
     bad.push(r.k);
     if (say.length >= 4) continue;
     const name = degName(r.deg);
     const no = `Нота ${r.k + 1} (${name})`;
-    if (r.status === "missing") say.push(`${no} не се чу.`);
+    if (good) {
+      const d = r.drift as number;
+      say.push(`${no}: тонът ${d < 0 ? "пада" : "се качва"} с ${Math.round(Math.abs(d))} цента, докато го държиш. Целта е под ${cfg.hold}. Дръж опората до края.`);
+    } else if (r.status === "missing") say.push(`${no} не се чу.`);
     else if (r.status === "octave") {
       if (!(octs.length >= 0.6 * res.length)) say.push(`${no}: вярна нота, но една октава по-${r.octave < 0 ? "ниско" : "високо"}.`);
     } else if (r.status === "wrong" && r.sungDeg != null) {
@@ -184,7 +193,14 @@ export function judge(res: NoteResult[], cfg: JudgeCfg): Verdict {
       say.push(`${no}: с ${Math.round(Math.abs(r.perr))} цента по-${r.perr > 0 ? "високо" : "ниско"}.${r.perr > 0 ? extra : ""}`);
     }
   }
-  const drifting = res.filter((r) => r.drift != null && Math.abs(r.drift) > 1.5 * cfg.ptol);
+  if (cfg.hold != null) {
+    const shaky = res.filter((r) => r.wobble != null && r.drift != null && r.wobble > 1.5 * cfg.ptol);
+    if (shaky.length && say.length < 4) {
+      const r = shaky.reduce((a, b) => ((b.wobble as number) > (a.wobble as number) ? b : a));
+      say.push(`${degName(r.deg)} трепери с ±${Math.round(r.wobble as number)} цента. Пей по-тихо и с отпусната челюст.`);
+    }
+  }
+  const drifting = cfg.hold != null ? [] : res.filter((r) => r.drift != null && Math.abs(r.drift) > 1.5 * cfg.ptol);
   if (drifting.length && say.length < 4) {
     const r = drifting[0];
     say.push(`${degName(r.deg)}: тонът ${(r.drift as number) < 0 ? "пада" : "се качва"} с ${Math.round(Math.abs(r.drift as number))} цента, докато го държиш.`);

@@ -489,6 +489,57 @@ const scenarios = {
     await c.close();
   },
 
+  /** The long-tone exercise in time with Ву sung high: the detail view, zoom, export and import. */
+  async detail() {
+    const { page, errors, close } = await open({ mode: "time", bpm: 120 }, { width: 1100, height: 900 }, { last: "hold" });
+    await page.evaluate(() => {
+      // Ву (notes 3 and 5) 45 cents high, everything else clean
+      window.__robot.rule = (st) => (st.k === 2 || st.k === 4 ? 45 : 0);
+    });
+    check("the long-tone exercise is offered", (await page.locator("#pick").inputValue()) === "hold");
+    await go(page, "#go");
+    await idle(page, 90000);
+    await page.waitForSelector("#detail:not(.hide)");
+    const opts = await page.locator("#dtake option").count();
+    check("the take is listed for the detail view", opts === 1, String(opts));
+    const vu = await page.locator("#dstats tr", { hasText: "Ву" }).innerText();
+    const pa = await page.locator("#dstats tr", { hasText: "Па" }).innerText();
+    console.log("    Ву:", vu.replace(/\s+/g, " "), "| Па:", pa.replace(/\s+/g, " "));
+    check("Ву is reported high", /\+4\d ц/.test(vu) && /високо/.test(vu), vu);
+    check("Па is reported clean", /точно и постоянно/.test(pa), pa);
+    await page.click("#znext");
+    await page.click("#znext");
+    await page.click("#znext");
+    const note = await text(page, "#dnote");
+    check("the third note opens with its shape", /^Ву/.test(note) && /Начало → среда → край/.test(note) && /Време в допуска/.test(note), note.replace(/\n+/g, " | ").slice(0, 200));
+    const box = await page.locator("#zcv").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -600);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await shot(page, "detail-zoom");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#xjson")]);
+    const path = join(OUT, "detail-export.json");
+    await dl.saveAs(path);
+    const { readFileSync } = await import("node:fs");
+    const ex = JSON.parse(readFileSync(path, "utf8"));
+    check("JSON export has the take with its pitch frames", ex.format === "psaltika-takes" && ex.takes.length === 1 && ex.takes[0].frames.t.length > 1000, ex.takes?.[0]?.frames?.t?.length);
+    const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#xcsv")]);
+    check("CSV export is offered", /\.csv$/.test(dl2.suggestedFilename()));
+    await page.click("#xcopy");
+    await page.waitForSelector("#dsumbox:not(.hide)");
+    const sum = await page.locator("#dsum").inputValue();
+    check("the summary has a line for Ву", /^Ву: /m.test(sum), sum.slice(0, 120));
+    await page.reload();
+    await page.waitForFunction(() => !!window.psaltika);
+    await page.waitForSelector("#detail:not(.hide)", { timeout: 5000 }).catch(() => {});
+    check("the take is still there after a reload", (await page.locator("#dtake option").count()) === 1);
+    await page.setInputFiles("#ximp", path);
+    const m = await text(page, "#dmsg");
+    check("an export can be opened again", /Отворих 1 опит/.test(m) && (await page.locator("#dtake option").count()) === 2, m);
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
   /** A lesson survives a reload and a trip to the background; the open tab is kept. */
   async resume() {
     const { page, errors, close } = await open({ mode: "coach" });

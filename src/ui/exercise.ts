@@ -21,6 +21,7 @@ import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
 import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score } from "../core/game";
 import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
+import { addTake } from "./takes";
 
 interface Take {
   b0: number;
@@ -34,6 +35,8 @@ interface Take {
   /** Play the first note before the count-in. */
   cue: boolean;
   countIn: boolean;
+  /** Beats of count-in, when not the default (two short measures or one long one). */
+  count?: number;
 }
 interface Sched {
   start: number;
@@ -318,7 +321,7 @@ function schedule(tk: Take): Sched {
   const a = ctx();
   const spb = 60 / tk.bpm;
   const L0 = Math.max(1, Math.round(measureAt(P, tk.b0).len));
-  const count = tk.countIn ? (L0 <= 2 ? L0 * 2 : L0) : 0;
+  const count = tk.countIn ? (tk.count ?? (L0 <= 2 ? L0 * 2 : L0)) : 0;
   const begin = a.currentTime + 0.35;
   let t0 = begin;
   if (tk.cue) {
@@ -421,6 +424,29 @@ function listen(): void {
 }
 
 const scoreCfg = () => ({ spb: viewSpb, steps: S.steps, ptol: S.ptol, ttol: S.ttol });
+const judgeCfg = () => ({ ptol: S.ptol, strict: S.strict, hold: cur.hold });
+
+/** Keep the take just scored, so that it can be opened, zoomed and exported later. */
+function record(mode: string, k0: number, k1: number, res: NoteResult[], pct: number | null): void {
+  void addTake({
+    id: cur.id,
+    name: cur.n,
+    mode,
+    at: Date.now(),
+    bpm: Math.round(60 / viewSpb),
+    spb: viewSpb,
+    ni: S.ni,
+    steps: [...S.steps],
+    ptol: S.ptol,
+    ttol: S.ttol,
+    k0,
+    k1,
+    notes: P.notes.map((n) => ({ deg: n.deg, t: n.t, beats: n.beats })),
+    frames: frames.slice(),
+    res,
+    pct,
+  });
+}
 
 function setBusy(label: string): void {
   $("go").textContent = label;
@@ -483,6 +509,7 @@ async function startTimed(withMic: boolean): Promise<void> {
     if (scored) {
       last = scoreNotes(frames, P.notes, scoreCfg());
       paintDots();
+      if (last.some((r) => r && r.status !== "missing")) record("в такт", 0, P.notes.length, last as NoteResult[], accuracy(last as NoteResult[], S.ptol).pct);
     }
     stop(false);
     if (scored && last) renderResult(last as NoteResult[], "в такт");
@@ -616,12 +643,13 @@ function coachTake(): void {
       run.silent = 0;
       run.tries = (run.tries || 0) + 1;
       const acc = accuracy(res, S.ptol);
+      record(t.kind === "final" ? "урок, цялото" : `урок, ред ${t.phrase + 1}`, ph.k0, ph.k1, res, acc.pct);
       const key = t.kind === "final" ? -1 : t.phrase;
       const list = run.pcts?.get(key) || [];
       const before = list.length ? list[list.length - 1] : null;
       list.push(acc.pct);
       run.pcts?.set(key, list);
-      const v = judge(res, { ptol: S.ptol, strict: S.strict });
+      const v = judge(res, judgeCfg());
       const badPhrases = PH.map((p, i) => (v.bad.some((k) => k >= p.k0 && k < p.k1) ? i : -1)).filter((i) => i >= 0);
       const rep = c.report(v.pass, badPhrases);
       saveProgress();
@@ -636,7 +664,7 @@ function coachTake(): void {
         return;
       }
       run.demoNext = !v.pass && S.demo;
-      run.timer = window.setTimeout(coachTake, v.pass ? 1700 : 2600 + 900 * Math.min(3, v.say.length));
+      run.timer = window.setTimeout(coachTake, v.pass ? 1100 : 1800 + 700 * Math.min(3, v.say.length));
     });
   if (run.demoNext) {
     // the teacher sings it first
@@ -720,6 +748,8 @@ function finishCoach(finalRes: NoteResult[] | null): void {
 }
 
 /* ---------- in a loop: the whole exercise again and again, every take scored ---------- */
+/** Pause between the end of a take and the start of the next one in the loop. */
+const LOOP_GAP_MS = 600;
 function loopPanel(verdict?: { pass: boolean; text: string; say: string[] }): void {
   const ps = run?.pcts?.get(-1) || [];
   const tr = trend(ps);
@@ -740,7 +770,10 @@ function loopTake(): void {
   if (!run || run.kind !== "loop") return;
   loopPanel();
   unfocus();
-  const tk: Take = { b0: 0, b1: P.total, k0: 0, k1: P.notes.length, bpm: S.bpm, guide: S.guide, met: S.met, mic: true, cue: true, countIn: true };
+  // after the first take: one measure of count-in instead of two
+  const again = (run.pcts?.get(-1)?.length || 0) > 0;
+  const L0 = Math.max(1, Math.round(measureAt(P, 0).len));
+  const tk: Take = { b0: 0, b1: P.total, k0: 0, k1: P.notes.length, bpm: S.bpm, guide: S.guide, met: S.met, mic: true, cue: true, countIn: true, count: again ? L0 : undefined };
   playTake(tk, () => {
     if (!run || run.kind !== "loop") return;
     const res = scoreNotes(frames, P.notes, scoreCfg());
@@ -766,7 +799,8 @@ function loopTake(): void {
     const best = ps.length ? Math.max(...ps) : null;
     ps.push(acc.pct);
     saveProgress();
-    const v = judge(res, { ptol: S.ptol, strict: S.strict });
+    record(`цикъл, опит ${ps.length}`, 0, P.notes.length, res, acc.pct);
+    const v = judge(res, judgeCfg());
     focusPhrase(0, P.notes.length, v.bad);
     $("nowt").textContent = "Опит " + ps.length + " · точност " + fmtPct(acc.pct);
     $("nowh").innerHTML = fmtPct(acc.pct);
@@ -774,7 +808,8 @@ function loopTake(): void {
     setNeedle($("ndl"), null);
     const rec = best != null && acc.pct > best ? " Най-добрият ти опит досега!" : "";
     loopPanel({ pass: v.pass, text: takeLine(acc, before) + rec + " Следва нов опит, спри с ■.", say: v.say });
-    run.timer = window.setTimeout(loopTake, 2600 + 900 * Math.min(3, v.say.length));
+    // straight on: the verdict stays on screen while the next take counts in
+    run.timer = window.setTimeout(loopTake, LOOP_GAP_MS);
   });
 }
 
@@ -1088,6 +1123,7 @@ async function scoreFile(fl: File): Promise<void> {
     renderSheet();
     drawRoll(null);
     renderResult(last as NoteResult[], "запис");
+    record("запис", 0, P.notes.length, last as NoteResult[], accuracy(last as NoteResult[], S.ptol).pct);
   } catch {
     msg("Не успях да прочета файла. Опитай .m4a, .mp3 или .wav.");
   }
