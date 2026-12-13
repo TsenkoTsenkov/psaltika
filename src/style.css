@@ -129,3 +129,5 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 #dsum{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
 @media(max-width:600px){.fig.zoom{height:260px}}
 .card .v.sm{font-size:17px;line-height:1.35;white-space:normal}
+.gl td{white-space:normal;vertical-align:middle}.gl .nm{font-size:24px;line-height:40px;height:40px}
+#t-signs li{margin:4px 0}
