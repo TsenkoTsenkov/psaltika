@@ -215,3 +215,5 @@ body.focus #t-lad .now .o{font-size:16px;height:auto}
   body.focus #t-lad .now .n{font-size:clamp(56px,16vh,120px)}
   body.focus #t-lad #ldnow{padding:10px 16px}
 }
+.gl td{white-space:normal;vertical-align:middle}.gl .nm{font-size:24px;line-height:40px;height:40px}
+#t-signs li{margin:4px 0}
