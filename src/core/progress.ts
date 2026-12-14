@@ -35,3 +35,32 @@ export function validStepSave(x: unknown, degs?: number[], now = Date.now()): x 
   if (!Array.isArray(s.done) || s.done.length >= s.degs.length) return false;
   return s.done.every((r, j) => !!r && typeof r === "object" && r.i === j && r.deg === s.degs![j]);
 }
+
+/** Saved runs side by side, keyed by what they belong to (an exercise and its mode, a drill). */
+export type Slots<T extends { at: number }> = Record<string, T>;
+
+/**
+ * Saved runs read back from storage: entries that are not recent are dropped, at most `max`
+ * of the newest are kept. An older single saved run (one value, not a map) is read as one
+ * entry under the key `keyOf` gives it, so progress saved by an older version is not lost.
+ */
+export function readSlots<T extends { at: number }>(x: unknown, keyOf: (v: T) => string | null, now = Date.now(), max = 24): Slots<T> {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return {};
+  const fresh = (v: unknown): v is T => !!v && typeof v === "object" && isInt((v as T).at) && now - (v as T).at < KEEP_MS && (v as T).at <= now + 60_000;
+  if (fresh(x)) {
+    const k = keyOf(x);
+    return k ? { [k]: x } : {};
+  }
+  const out: Slots<T> = {};
+  const list = Object.entries(x as Record<string, unknown>).filter((e): e is [string, T] => fresh(e[1]));
+  list.sort((a, b) => b[1].at - a[1].at);
+  for (const [k, v] of list.slice(0, max)) out[k] = v;
+  return out;
+}
+
+/** The newest saved run among the keys that pass `want`. */
+export function newest<T extends { at: number }>(slots: Slots<T>, want: (key: string, v: T) => boolean = () => true): [string, T] | null {
+  let best: [string, T] | null = null;
+  for (const [k, v] of Object.entries(slots)) if (want(k, v) && (!best || v.at > best[1].at)) best = [k, v];
+  return best;
+}

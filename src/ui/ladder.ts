@@ -12,7 +12,7 @@ import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addLadder, LADDER, LS, micOpts, S } from "./state";
-import { validStepSave, type StepSave } from "../core/progress";
+import { KEEP_MS, newest, readSlots, validStepSave, type StepSave } from "../core/progress";
 import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
 import { track, trackMic } from "./telemetry";
@@ -99,35 +99,76 @@ interface LadSave extends StepSave<StepResult> {
   id: string;
 }
 const KEY = "ladrun";
+/** Every drill keeps its own progress: starting one drill never erases another. */
+const readSaved = () => readSlots<LadSave>(LS.get<unknown>(KEY, null), (v) => (typeof v.id === "string" ? v.id : null));
 function saveProgress(): void {
   if (!run) return;
   const s: LadSave = { id: run.d.id, degs: [...run.step.degs], done: run.step.done.slice(), at: Date.now() };
-  LS.set(KEY, s);
+  LS.set(KEY, { ...readSaved(), [s.id]: s });
 }
-const forgetProgress = (): void => LS.set(KEY, null);
+function forgetProgress(id: string): void {
+  const all = readSaved();
+  delete all[id];
+  LS.set(KEY, all);
+}
 
-/** The saved drill, if it can be continued. */
+const drillOf = (s: LadSave): Drill | undefined => (validStepSave(s) ? DRILLS.find((x) => x.id === s.id) : undefined);
+/** The drill left most recently, if it can be continued. */
 function savedProgress(): { s: LadSave; d: Drill } | null {
-  const s = LS.get<LadSave | null>(KEY, null);
-  const d = s && DRILLS.find((x) => x.id === s.id);
-  return d && validStepSave(s) ? { s, d } : null;
+  const p = newest(readSaved(), (_, v) => !!drillOf(v));
+  return p ? { s: p[1], d: drillOf(p[1])! } : null;
 }
+const shortName = (d: Drill): string => d.n.replace(/^\d+\.\s*/, "");
 
 function showResume(): void {
   const p = run || starting ? null : savedProgress();
   const b = $("ldresume");
   b.classList.toggle("hide", !p);
-  if (p) b.textContent = `▶ Продължи: ${p.d.n.replace(/^\d+\.\s*/, "")}, нота ${p.s.done.length + 1} от ${p.s.degs.length}`;
+  if (!p) return;
+  b.textContent = `▶ Продължи: ${shortName(p.d)}, нота ${p.s.done.length + 1} от ${p.s.degs.length}`;
+  // the screen says where the drill stopped, not "choose an exercise"
+  $("ldt").textContent = `На пауза · ${shortName(p.d)} · нота ${p.s.done.length + 1} от ${p.s.degs.length}`;
+  $("ldn").textContent = degName(p.s.degs[p.s.done.length]);
+}
+
+/* ---------- the last results, still there after a reload ---------- */
+interface ShownRes {
+  id: string;
+  at: number;
+  cards: string;
+  reward: string;
+  msg: string;
+  ok: boolean;
+  res: StepResult[];
+}
+function keepRes(d: Drill): void {
+  const m = $("ldmsg");
+  LS.set("ladres", { id: d.id, at: Date.now(), cards: $("ldcards").innerHTML, reward: $("ldreward").innerHTML, msg: m.textContent || "", ok: m.classList.contains("ok"), res: lastRes } satisfies ShownRes);
+}
+function dropRes(): void {
+  $("ldres").classList.add("hide");
+  LS.set("ladres", null);
+}
+function restoreRes(): void {
+  const r = LS.get<ShownRes | null>("ladres", null);
+  if (!r || typeof r.cards !== "string" || !Array.isArray(r.res) || !(Date.now() - r.at < KEEP_MS)) return;
+  $("ldcards").innerHTML = r.cards;
+  $("ldreward").innerHTML = typeof r.reward === "string" ? r.reward : "";
+  lastRes = r.res;
+  $("ldres").classList.remove("hide");
+  if (r.msg) msg(r.msg, "ldmsg", r.ok);
 }
 
 export function renderLadder(): void {
   showResume();
   const weak = new Set(weakDegrees());
+  const saved = readSaved();
   $("drills").innerHTML = DRILLS.map((d) => {
     let extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
     if (d.id === "low" && PROG.low != null) extra += `<span class="badge">рекорд ${esc(degName(PROG.low))}</span>`;
     if (bestText("lad:" + d.id)) extra += `<span class="badge st">${bestText("lad:" + d.id)}</span>`;
-    return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(d.t)}</p><button data-drill="${d.id}" class="pri">● Започни</button></div>`;
+    const again = !!saved[d.id] && !!drillOf(saved[d.id]);
+    return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(d.t)}</p><button data-drill="${d.id}" class="pri"${again ? ' title="Започва отначало. Запазеното досега се губи."' : ""}>${again ? "↺ Отначало" : "● Започни"}</button></div>`;
   }).join("");
   $("ldtab").innerHTML = UP.map((d) => {
     const s = LADDER[d];
@@ -170,7 +211,8 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
     run.step.stop(true);
     msg(MIC_LOST, "ldmsg");
   };
-  $("ldres").classList.add("hide");
+  if (!from) forgetProgress(d.id);
+  dropRes();
   $("ldresume").classList.add("hide");
   $("drills").classList.add("hide");
   $("ldstop").classList.remove("hide");
@@ -210,7 +252,7 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
       run = null;
       focusEnd("lad");
       // a finished drill is not offered again; a stopped one can be continued
-      if (!aborted) forgetProgress();
+      if (!aborted) forgetProgress(d.id);
       $("drills").classList.remove("hide");
       $("ldstop").classList.add("hide");
       $("ldskip").classList.add("hide");
@@ -222,7 +264,10 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
       $("ldlvl").style.transform = "scaleX(0)";
       renderLadder();
       if (paused && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.", "ldmsg");
-      else if (res.some((r) => !r.skipped)) results(res, d);
+      else if (res.some((r) => !r.skipped)) {
+        results(res, d);
+        keepRes(d);
+      }
     },
   });
   run = { step, d };
@@ -328,6 +373,7 @@ export function pauseLadder(): void {
 }
 
 export function initLadder(): void {
+  restoreRes();
   $("drills").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-drill]");
     const d = b && DRILLS.find((x) => x.id === b.dataset.drill);

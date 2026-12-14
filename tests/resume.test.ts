@@ -68,3 +68,36 @@ describe("a note-by-note run survives a page reload", () => {
     expect(validStepSave({ ...ok, degs: [0, "x"] }, undefined, now)).toBe(false);
   });
 });
+
+import { newest, readSlots } from "../src/core/progress";
+
+describe("several runs are kept side by side", () => {
+  const now = 1_800_000_000_000;
+  type V = { at: number; id?: string; kind?: string };
+  const keyOf = (v: V) => (v.id && v.kind ? v.id + "|" + v.kind : null);
+
+  it("reads a single run saved by an older version as one entry", () => {
+    const old = { id: "ex1", kind: "coach", at: now - 5000 };
+    expect(readSlots(JSON.parse(JSON.stringify(old)), keyOf, now)).toEqual({ "ex1|coach": old });
+    expect(readSlots({ at: now - 5000 }, keyOf, now)).toEqual({});
+  });
+
+  it("drops old and broken entries and keeps the newest ones", () => {
+    const s = readSlots(
+      { a: { at: now - 1 }, b: { at: now - KEEP_MS - 1 }, c: null, d: { at: "x" }, e: { at: now - 10 }, f: { at: now - 100 } },
+      keyOf,
+      now,
+      2,
+    );
+    expect(Object.keys(s).sort()).toEqual(["a", "e"]);
+    expect(readSlots(null, keyOf, now)).toEqual({});
+    expect(readSlots([1, 2], keyOf, now)).toEqual({});
+  });
+
+  it("finds the newest run that fits", () => {
+    const s = { "x|coach": { at: 5 }, "x|loop": { at: 9 }, "y|coach": { at: 20 } };
+    expect(newest(s)?.[0]).toBe("y|coach");
+    expect(newest(s, (k) => k.startsWith("x|"))?.[0]).toBe("x|loop");
+    expect(newest(s, () => false)).toBeNull();
+  });
+});
