@@ -16,7 +16,7 @@ import { centsOf, degCents, degName, hzOfDeg, mod7, NAMES } from "../core/scale"
 import { align, judge, scoreNotes, type Frame, type NoteResult } from "../core/scoring";
 import { focusEnd, focusStart } from "./focus";
 import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, setHtml, setText, signed } from "./dom";
-import { drawHand, drawLadder } from "./draw";
+import { drawHand, drawLadder, placeLabels } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
 import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
 import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score } from "../core/game";
@@ -228,6 +228,7 @@ function drawRoll(t: number | null, win?: { b0: number; b1: number }): void {
   g.font = "12px " + FONT;
   g.textAlign = "left";
   g.textBaseline = "alphabetic";
+  const rungs: { d: number; y: number; pri: number }[] = [];
   for (let d = lo; d <= hi; d++) {
     const y = Y(degCents(d, S.steps));
     g.strokeStyle = mod7(d) === 0 ? COL.gold : COL.line;
@@ -236,9 +237,11 @@ function drawRoll(t: number | null, win?: { b0: number; b1: number }): void {
     g.moveTo(pad, y);
     g.lineTo(W, y);
     g.stroke();
-    g.fillStyle = COL.mut;
-    g.fillText(degName(d), 2, y + 4);
+    rungs.push({ d, y, pri: mod7(d) === 0 ? 1 : 0 });
   }
+  g.fillStyle = COL.mut;
+  const shown = placeLabels(rungs, 12);
+  rungs.forEach((r, i) => shown[i] && g.fillText(degName(r.d), 2, r.y + 4));
   g.save();
   g.beginPath();
   g.rect(pad, 0, W - pad, H);

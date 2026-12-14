@@ -498,6 +498,14 @@ const scenarios = {
       await page.click("#ldstop");
       await idle(page, 5000);
       check("stopping the drill closes the view", !(await focused(page)));
+      await page.click("#ladfs");
+      check("⛶ on the ladder before a drill shows the drills to choose from", (await focused(page)) && (await vis(page, '[data-drill="up"]')));
+      check("…and no idle needle", !(await page.locator("#ldndl").isVisible()));
+      await page.click('[data-drill="up"]');
+      await page.waitForFunction(() => window.psaltika.state().running, null, { timeout: 15000 });
+      check("a drill started there shows the note and the ladder", (await vis(page, "#ldn")) && (await vis(page, "#ladcv")) && !(await page.locator("#drills").isVisible()));
+      await page.click("#ldstop");
+      await idle(page, 5000);
       check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
       await close();
     }
