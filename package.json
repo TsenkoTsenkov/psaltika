@@ -11,9 +11,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bench": "tsx tools/bench-pitch.ts",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "usage": "tsx tools/usage.ts"
   },
   "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1189.0",
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
     "@fontsource-variable/manrope": "^5.2.8",
     "@types/node": "^26.6.12",
     "playwright": "^1.63.0",

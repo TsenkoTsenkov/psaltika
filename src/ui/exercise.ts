@@ -23,6 +23,8 @@ import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score 
 import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
 import { addTake } from "./takes";
+import { track, trackMic } from "./telemetry";
+import { takeSummary } from "../core/telemetry";
 import { KEEP_MS, validStepSave, type StepSave } from "../core/progress";
 
 interface Take {
@@ -431,6 +433,7 @@ const judgeCfg = () => ({ ptol: S.ptol, strict: S.strict, hold: cur.hold });
 
 /** Keep the take just scored, so that it can be opened, zoomed and exported later. */
 function record(mode: string, k0: number, k1: number, res: NoteResult[], pct: number | null): void {
+  track("take", { ex: cur.id, mode, pct: pct == null ? null : Math.round(pct), bpm: Math.round(60 / viewSpb), k0, k1, hp: S.hp, ...takeSummary(res) });
   void addTake({
     id: cur.id,
     name: cur.n,
@@ -474,7 +477,8 @@ async function startMic(): Promise<boolean> {
   let ok = false;
   try {
     ok = await mic.start(micOpts(lo - 2, hi + 2));
-  } catch {
+  } catch (e) {
+    trackMic("ex", e);
     msg(MIC_MSG);
   } finally {
     starting = false;
@@ -719,6 +723,7 @@ function finishCoach(finalRes: NoteResult[] | null): void {
   forgetProgress();
   stop(false);
   const weak = [...c.weak].sort((a, b) => a - b);
+  track("lesson", { ex: cur.id, lines: PH.length, tries, weak: weak.map((i) => i + 1), avg: avg == null ? null : Math.round(avg) });
   const first = c.attempts.filter((a) => a <= S.passes).length;
   const cards: [string, string, string][] = [
     [PH.length - weak.length + " от " + PH.length, "Овладени редове", weak.length ? "y" : "g"],
@@ -856,6 +861,7 @@ function finishLoop(): void {
   }
   const best = Math.max(...ps);
   const tr = trend(ps);
+  track("loop", { ex: cur.id, takes: ps.length, best: Math.round(best), last: Math.round(ps[ps.length - 1]) });
   const cards: [string, string, string][] = [
     [String(ps.length), "Опита", ""],
     [fmtPct(best), "Най-добър опит (№ " + (ps.indexOf(best) + 1) + ")", pctCls(best)],

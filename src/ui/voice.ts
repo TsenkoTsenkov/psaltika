@@ -10,6 +10,7 @@ import { $, COL, colours, esc, fit, FONT, median, msg, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { freeHint, setLevel, setNeedle } from "./feedback";
 import { profile, S, save, setProfile } from "./state";
+import { trackMic } from "./telemetry";
 
 interface Tuner {
   raf: number;
@@ -147,7 +148,8 @@ async function startMic(): Promise<boolean> {
     ctx(true);
     // the whole human range: nothing is assumed about the singer here
     ok = await mic.start({ headphones: S.hp, fmin: 55, fmax: 1100, latencyMs: S.lat });
-  } catch {
+  } catch (e) {
+    trackMic("voice", e);
     msg(MIC_MSG, "tmsg");
   } finally {
     starting = false;
