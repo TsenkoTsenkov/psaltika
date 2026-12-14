@@ -4,6 +4,7 @@ import { midiToHz, NI_PRESETS, niPresetOf, SCALES, western } from "../core/scale
 import { ctx, tone } from "../audio/synth";
 import { $, msg } from "./dom";
 import { currentExercise, exerciseBusy, fillPick, idle, select, stop, syncToggles } from "./exercise";
+import { statsChanged } from "./telemetry";
 import { CUSTOM, resetSettings, S, save, saveCustom, type Settings } from "./state";
 
 const NI_SELECTS = ["nisel", "nisel2"];
@@ -34,6 +35,7 @@ export function syncForm(): void {
   $<HTMLSelectElement>("passes").value = String(S.passes);
   $<HTMLSelectElement>("demo").value = S.demo ? "1" : "0";
   $<HTMLSelectElement>("focusm").value = S.focus;
+  $<HTMLSelectElement>("stats").value = S.stats ? "1" : "0";
   const key = S.steps.join(",");
   const preset = $<HTMLSelectElement>("preset");
   if (!preset.options.length) {
@@ -85,6 +87,10 @@ export function initSettings(): void {
   sel("passes", (v) => (S.passes = Math.max(1, Math.min(3, +v || 2))));
   sel("demo", (v) => (S.demo = v === "1"));
   sel("focusm", (v) => (S.focus = v === "always" || v === "never" ? v : "auto"));
+  sel("stats", (v) => {
+    S.stats = v === "1";
+    statsChanged();
+  });
   $<HTMLSelectElement>("preset").onchange = (e) => {
     const v = (e.target as HTMLSelectElement).value;
     if (v !== "custom") {

@@ -15,6 +15,7 @@ import { addLadder, LADDER, LS, micOpts, S } from "./state";
 import { KEEP_MS, newest, readSlots, validStepSave, type StepSave } from "../core/progress";
 import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
+import { track, trackMic } from "./telemetry";
 import { toggleIson } from "./exercise";
 
 interface Drill {
@@ -197,7 +198,8 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
   let ok = false;
   try {
     ok = await mic.start(micOpts(d.lo - 2, d.hi + 2));
-  } catch {
+  } catch (e) {
+    trackMic("ladder", e);
     msg(MIC_MSG, "ldmsg");
   } finally {
     starting = false;
@@ -304,6 +306,18 @@ function results(res: StepResult[], d: Drill): void {
   const inOct = ok.filter((r) => !r.octave);
   const direct = inOct.filter((r) => Math.abs(r.first as number) <= S.ptol).length;
   const octs = ok.length - inOct.length;
+  track("ladder", {
+    id: d.id,
+    notes: res.length,
+    sung: ok.length,
+    direct,
+    octave: octs,
+    sec: Math.round(mean(ok.map((r) => r.time)) * 10) / 10,
+    // missed landings: [degree, degree sung, cents off, octave]
+    miss: ok.filter((r) => r.octave || Math.abs(r.first as number) > S.ptol).slice(0, 16).map((r) => [r.deg, r.sungDeg, Math.round(r.first as number), r.octave]),
+    wobble: ok.some((r) => r.wobble != null) ? Math.round(mean(ok.filter((r) => r.wobble != null).map((r) => r.wobble as number))) : null,
+    drift: ok.some((r) => r.drift != null) ? Math.round(mean(ok.filter((r) => r.drift != null).map((r) => r.drift as number))) : null,
+  });
   const cards: [string, string, string][] = [
     [direct + " от " + res.length, "Уцелени от първия път", direct >= 0.8 * res.length ? "g" : direct >= 0.5 * res.length ? "y" : "r"],
     [String(octs), octs ? "Започнати в грешна октава" : "Без грешки в октавата", octs ? "r" : "g"],

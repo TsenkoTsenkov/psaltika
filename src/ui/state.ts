@@ -31,6 +31,8 @@ export interface Settings {
   demo: boolean;
   /** Full-screen singing view: on phones only, always, or never. */
   focus: "auto" | "always" | "never";
+  /** Send anonymous usage events (src/ui/telemetry.ts). */
+  stats: boolean;
 }
 
 export const DEF: Settings = {
@@ -51,6 +53,7 @@ export const DEF: Settings = {
   passes: 2,
   demo: true,
   focus: "auto",
+  stats: true,
 };
 
 const PRE = "psaltika3";

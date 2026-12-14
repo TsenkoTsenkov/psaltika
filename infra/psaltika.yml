@@ -1,7 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Psaltika: a static site in a private S3 bucket served by CloudFront (HTTPS, which the
-  microphone needs), and a role that GitHub Actions assumes to publish it.
+  microphone needs), and a role that GitHub Actions assumes to publish it. CloudFront access
+  logs go to a log bucket; anonymous usage events from the app (/api/*) go through a small
+  Lambda function into DynamoDB.
 
 Parameters:
   GitHubRepo:
@@ -44,10 +46,25 @@ Parameters:
     Default: PriceClass_100
     AllowedValues: [PriceClass_100, PriceClass_200, PriceClass_All]
     Description: PriceClass_100 = Europe and North America edge locations (cheapest).
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional address that AWS Budgets emails when the account's monthly cost passes
+      BudgetUsd. Pass it when updating the stack; do not write it into the repository.
+  BudgetUsd:
+    Type: Number
+    Default: 5
+    Description: Monthly cost in US dollars that triggers the alert.
+  MaxEventsPerDay:
+    Type: Number
+    Default: 20000
+    Description: Usage events stored per day at most (all visitors together); the rest are refused.
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
   CreateOidc: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+  HasEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Resources:
   SiteBucket:
@@ -67,6 +84,204 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+
+  # CloudFront access logs (standard logging needs ACLs on the bucket), kept 90 days.
+  LogBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerPreferred
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire
+            Status: Enabled
+            ExpirationInDays: 90
+
+  # Usage events: u = anonymous device id, t = time#session#n. Rate counters live here too
+  # (u = "cap#…", t = "n"). Everything expires through the TTL attribute e.
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: u, AttributeType: S }
+        - { AttributeName: t, AttributeType: S }
+      KeySchema:
+        - { AttributeName: u, KeyType: HASH }
+        - { AttributeName: t, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: e
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  EventsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:BatchWriteItem, dynamodb:UpdateItem]
+                Resource: !GetAtt EventsTable.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt EventsLogs.Arn
+
+  EventsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-events"
+      RetentionInDays: 14
+
+  # The code is infra/events.cjs (tests/infra.test.ts keeps the two identical).
+  # SECRET: the stack's own id, never published. CloudFront adds it to every /api/ request,
+  # so the function answers nothing that did not come through the site.
+  EventsFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: EventsLogs
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-events"
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 5
+      Role: !GetAtt EventsRole.Arn
+      Environment:
+        Variables:
+          TABLE: !Ref EventsTable
+          SECRET: !Select [2, !Split ["/", !Ref "AWS::StackId"]]
+          MAX_DAY: !Ref MaxEventsPerDay
+      Code:
+        ZipFile: |
+          // Usage events from the app -> DynamoDB. Inlined in psaltika.yml (a test keeps them equal; max 4096 chars).
+          const { DynamoDBClient, BatchWriteItemCommand, UpdateItemCommand } = require("@aws-sdk/client-dynamodb");
+          const c = require("crypto"), E = process.env;
+          exports.db = new DynamoDBClient({});
+          const r = (statusCode, b) => ({ statusCode, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: b ? JSON.stringify(b) : "" });
+          const sig = (s) => c.createHmac("sha256", E.SECRET).update(s).digest("base64url");
+          const same = (a, b) => typeof a == "string" && a.length == b.length && c.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+          const BOT = /bot|crawl|spider|slurp|headless|phantom|curl|wget|python|java\/|go-http|okhttp|node|axios|scrapy|lighthouse/i;
+          const ID = /^[a-z0-9]{8,32}$/;
+          const S = (v) => ({ S: String(v) }), N = (v) => ({ N: String(v) });
+          // count n more events under key k; false once the limit m is reached
+          async function cap(k, n, m, e) {
+            try {
+              await exports.db.send(new UpdateItemCommand({
+                TableName: E.TABLE, Key: { u: S(k), t: S("n") },
+                UpdateExpression: "ADD n :n SET e = if_not_exists(e, :e)",
+                ConditionExpression: "attribute_not_exists(n) OR n < :m",
+                ExpressionAttributeValues: { ":n": N(n), ":m": N(m), ":e": N(e) },
+              }));
+              return true;
+            } catch (x) {
+              if (x.name == "ConditionalCheckFailedException") return false;
+              throw x;
+            }
+          }
+          exports.handler = async (q) => {
+            const h = q.headers || {}, m = q.requestContext.http.method, p = q.rawPath, now = Date.now();
+            // only requests that came through the site's CloudFront carry the secret
+            if (!same(h["x-psaltika-secret"], E.SECRET)) return r(403);
+            const ua = h["user-agent"] || "";
+            if (!ua || BOT.test(ua)) return r(204);
+            if (m == "GET" && p == "/api/hello") {
+              const t = now.toString(36);
+              return r(200, { k: t + "." + sig(t) });
+            }
+            if (m != "POST" || p != "/api/events") return r(404);
+            if (h["sec-fetch-site"] != "same-origin" || !/^https:\/\//.test(h.origin || "")) return r(403);
+            if (!/^application\/json/.test(h["content-type"] || "")) return r(415);
+            const b = q.isBase64Encoded ? Buffer.from(q.body || "", "base64").toString() : q.body || "";
+            if (b.length > 16384) return r(413);
+            let j;
+            try { j = JSON.parse(b); } catch { return r(400); }
+            // a key the site handed out at least 3 s ago and at most 2 days ago
+            const [t, s] = String(j.k || "").split("."), age = now - parseInt(t, 36);
+            if (!s || !same(s, sig(t)) || !(age >= 3e3 && age < 1728e5)) return r(403);
+            if (!ID.test(j.u) || !ID.test(j.s) || !Array.isArray(j.e) || !j.e.length || j.e.length > 50) return r(400);
+            const sec = Math.floor(now / 1e3), day = new Date(now).toISOString().slice(0, 10), n = j.e.length;
+            const ip = sig("ip" + (h["cloudfront-viewer-address"] || "").replace(/:\d+$/, "")).slice(0, 12);
+            for (const [k, lim] of [["all", +E.MAX_DAY || 20000], ["ip#" + ip, 3000], ["u#" + j.u, 1500]])
+              if (!(await cap("cap#" + k + "#" + day, n, lim, sec + 172800))) return r(429);
+            const cc = String(h["cloudfront-viewer-country"] || "").slice(0, 2);
+            const items = j.e.map((e, i) => {
+              e = e && typeof e == "object" ? e : {};
+              const at = Math.min(now, Math.max(now - 1728e5, Number(e.at) || now));
+              return { PutRequest: { Item: {
+                u: S(j.u), t: S(new Date(at).toISOString() + "#" + j.s + "#" + (Number.isInteger(e.n) ? e.n : "x" + i)),
+                s: S(j.s), k: S(String(e.k || "").slice(0, 24)), d: S(JSON.stringify(e.d ?? {}).slice(0, 2048)), c: S(cc), e: N(sec + 15552000),
+              } } };
+            });
+            for (let i = 0; i < items.length; i += 25) {
+              let w = { [E.TABLE]: items.slice(i, i + 25) };
+              for (let a = 0; a < 3 && w && Object.keys(w).length; a++) w = (await exports.db.send(new BatchWriteItemCommand({ RequestItems: w }))).UnprocessedItems;
+            }
+            return r(204);
+          };
+
+  EventsUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt EventsFunction.Arn
+      AuthType: NONE
+
+  EventsUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref EventsFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  EventsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref EventsFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  # What /api/ requests carry to the function: no cookies, no query, a few headers.
+  ApiRequests:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: !Sub "${AWS::StackName}-api"
+        CookiesConfig: { CookieBehavior: none }
+        QueryStringsConfig: { QueryStringBehavior: none }
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers:
+            - Origin
+            - User-Agent
+            - Content-Type
+            - Sec-Fetch-Site
+            - CloudFront-Viewer-Country
+            - CloudFront-Viewer-Address
 
   OriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
@@ -122,7 +337,19 @@ Resources:
             SslSupportMethod: sni-only
             MinimumProtocolVersion: TLSv1.2_2021
           - CloudFrontDefaultCertificate: true
+        Logging:
+          Bucket: !GetAtt LogBucket.DomainName
+          Prefix: cf/
+          IncludeCookies: false
         Origins:
+          - Id: api
+            DomainName: !Select [2, !Split ["/", !GetAtt EventsUrl.FunctionUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+            OriginCustomHeaders:
+              - HeaderName: X-Psaltika-Secret
+                HeaderValue: !Select [2, !Split ["/", !Ref "AWS::StackId"]]
           - Id: site
             DomainName: !GetAtt SiteBucket.RegionalDomainName
             OriginAccessControlId: !GetAtt OriginAccessControl.Id
@@ -136,6 +363,16 @@ Resources:
           # AWS managed policy "CachingOptimized"; how long a browser keeps a file is set per object at upload
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
           ResponseHeadersPolicyId: !Ref ResponseHeaders
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            Compress: true
+            # AWS managed policy "CachingDisabled"
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: !Ref ApiRequests
+            ResponseHeadersPolicyId: !Ref ResponseHeaders
 
   SiteBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -199,6 +436,21 @@ Resources:
                 Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
                 Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
 
+  CostAlert:
+    Type: AWS::Budgets::Budget
+    Condition: HasEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
 Outputs:
   SiteUrl:
     Description: Where the app is served.
@@ -215,3 +467,9 @@ Outputs:
   DeployRoleArn:
     Description: Repository variable AWS_DEPLOY_ROLE_ARN.
     Value: !GetAtt DeployRole.Arn
+  LogBucketName:
+    Description: CloudFront access logs (prefix cf/).
+    Value: !Ref LogBucket
+  EventsTableName:
+    Description: Usage events from the app (npm run usage).
+    Value: !Ref EventsTable

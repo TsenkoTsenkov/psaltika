@@ -65,6 +65,21 @@ Vite + TypeScript (strict), no framework, no backend.
 - Code that runs every animation frame writes the DOM only through `setText`/`setHtml` and
   reads sizes only through `boxSize`/`fit` (cached), never `clientWidth` directly.
 
+## Usage data
+- CloudFront access logs: stack output `LogBucketName`, prefix `cf/`, kept 90 days.
+- Anonymous usage events: `src/ui/telemetry.ts` (+ `src/core/telemetry.ts`) send batches to
+  `/api/events`; CloudFront routes `/api/*` to the Lambda `infra/events.cjs`, which writes to
+  DynamoDB (`EventsTableName`, TTL 180 days). The Lambda code is inlined in `infra/psaltika.yml`
+  (≤ 4096 chars; `tests/infra.test.ts` keeps both identical). Read it with
+  `AWS_PROFILE=psaltika npm run usage -- <days>`.
+- Bot guard instead of a captcha: secret origin header from CloudFront, a signed key that must be
+  ≥ 3 s old, same-origin + bot user-agent checks, per device / per IP / total daily caps
+  (`MaxEventsPerDay`). Off on http, in automated browsers and when the singer turns off
+  „Анонимна статистика“ in the settings. Never send names, recordings or IP addresses.
+- New features that matter for teaching should `track()` an event with their outcome.
+- Stack updates are done by hand (the deploy role only publishes files); pass `AlertEmail`
+  for the budget alarm, never write it into the repository.
+
 ## AWS access from a cloud session
 - Hosting: CloudFormation stack `psaltika` in `eu-central-1` (template `infra/psaltika.yml`).
   Bucket name and distribution id are stack outputs: read them with

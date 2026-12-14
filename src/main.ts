@@ -15,6 +15,8 @@ import { mic } from "./audio/mic";
 import { initUpdate } from "./ui/update";
 import { drawZoom, initDetail } from "./ui/detail";
 import { initFocus } from "./ui/focus";
+import { initTelemetry, track } from "./ui/telemetry";
+import { entryScript } from "./core/version";
 
 const TABS = ["ex", "lad", "voice", "ear", "tap", "signs", "set"];
 
@@ -36,6 +38,7 @@ function stopAll(pause = false): void {
 
 function show(tab: string): void {
   stopAll();
+  if (tab !== LS.get("tab", "ex")) track("tab", { t: tab });
   LS.set("tab", tab);
   document.querySelectorAll<HTMLElement>("#tabs button").forEach((x) => x.classList.toggle("act", x.dataset.t === tab));
   for (const t of TABS) $("t-" + t).classList.toggle("hide", t !== tab);
@@ -51,6 +54,7 @@ function show(tab: string): void {
   if (tab === "set") syncForm();
 }
 
+initTelemetry({ v: entryScript(document.documentElement.outerHTML)?.replace(/^.*\//, "") ?? "", tab: LS.get("tab", "ex") });
 colours();
 initExercise();
 initDetail();
