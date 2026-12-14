@@ -93,6 +93,23 @@ export function drawHand(cv: HTMLCanvasElement, L: number, b: number | null, sho
   }
 }
 
+/**
+ * Which of a column of labels to draw so that none overlap: labels with a higher `pri`
+ * are placed first, the rest only where they keep `gap` pixels from every placed one.
+ */
+export function placeLabels(items: readonly { y: number; pri: number }[], gap: number): boolean[] {
+  const order = items.map((_, i) => i).sort((a, b) => items[b].pri - items[a].pri || a - b);
+  const placed: number[] = [];
+  const show = items.map(() => false);
+  for (const i of order) {
+    const y = items[i].y;
+    if (placed.some((p) => Math.abs(p - y) < gap)) continue;
+    placed.push(y);
+    show[i] = true;
+  }
+  return show;
+}
+
 export interface LadderView {
   /** Lowest and highest degree shown. */
   lo: number;
@@ -139,7 +156,8 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
   }
   g.textBaseline = "middle";
   g.textAlign = "left";
-  const dense = (H - 16) / (v.hi - v.lo) < 13;
+  const fs = narrow ? 11 : 13;
+  const rungs: { d: number; y: number; pri: number }[] = [];
   for (let d = v.lo; d <= v.hi; d++) {
     const y = Y(degCents(d, v.steps));
     const base = ((d % 7) + 7) % 7 === 0;
@@ -150,11 +168,15 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
     g.moveTo(xl, y);
     g.lineTo(xr, y);
     g.stroke();
-    if (dense && !base && !isT && ((d % 2) + 2) % 2 === 1) continue;
-    g.fillStyle = isT ? COL.ink : COL.mut;
-    g.font = (isT || base ? "800 " : "600 ") + (narrow ? 11 : 13) + "px " + FONT;
-    g.fillText(degName(d), 3, y);
+    rungs.push({ d, y, pri: isT ? 2 : base ? 1 : 0 });
   }
+  const show = placeLabels(rungs, fs + 1);
+  rungs.forEach((r, i) => {
+    if (!show[i]) return;
+    g.fillStyle = r.pri === 2 ? COL.ink : COL.mut;
+    g.font = (r.pri ? "800 " : "600 ") + fs + "px " + FONT;
+    g.fillText(degName(r.d), 3, r.y);
+  });
   if (v.voice != null) {
     const out = v.voice > cHi ? 1 : v.voice < cLo ? -1 : 0;
     const y = out > 0 ? 12 : out < 0 ? H - 12 : Y(v.voice);
