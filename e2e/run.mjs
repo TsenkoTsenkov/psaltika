@@ -690,8 +690,57 @@ const scenarios = {
     await go(page, "#resume");
     await page.waitForTimeout(300);
     check("note by note: goes on from note 3", (await page.evaluate(() => window.psaltika.state().k)) === 2 || /Нота 3 /.test(await text(page, "#nowt")), await text(page, "#nowt"));
+    await page.waitForFunction(() => window.psaltika.state().k >= 3, null, { timeout: 30000 });
     await page.click("#go");
     await idle(page, 5000);
+    const r2 = await text(page, "#resume");
+    check("note by note: „■ Край“ shows the results and keeps the run", /нота 4 от/.test(r2) && (await page.locator("#res").isVisible()), r2);
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
+  /** Nothing looks reset after a reload: the paused lesson, the last results, one run per mode and per drill. */
+  async "resume-view"() {
+    const { page, errors, close } = await open({ mode: "coach" });
+    const reload = async () => {
+      await page.reload();
+      await page.waitForFunction(() => !!window.psaltika);
+    };
+    await go(page, "#go");
+    await page.waitForFunction(() => /^Ред 2 /.test(document.getElementById("cst").textContent), null, { timeout: 120000 });
+    await page.click("#go");
+    await idle(page, 5000);
+    await reload();
+    const st = await text(page, "#cst");
+    check("after a reload the lesson panel shows where it stopped", (await page.locator("#coach").isVisible()) && /^Ред 2 /.test(st) && /На пауза/.test(await text(page, "#cv")), st);
+    check("the start button says it starts over", /Отначало/.test(await text(page, "#go")), await text(page, "#go"));
+    // a loop on the same exercise does not erase the lesson
+    await page.selectOption("#mode", "loop");
+    check("in another mode the button only starts", /Пей/.test(await text(page, "#go")), await text(page, "#go"));
+    await go(page, "#go");
+    await page.waitForFunction(() => /опит 2/.test(document.getElementById("cst").textContent), null, { timeout: 120000 });
+    await page.click("#go");
+    await idle(page, 5000);
+    check("a stopped loop shows its results", await page.locator("#res").isVisible());
+    await reload();
+    check("the results are still there after a reload", (await page.locator("#res").isVisible()) && /опит/i.test(await text(page, "#cards")) && /Цикълът свърши/.test(await text(page, "#msg")));
+    const b = await text(page, "#resume");
+    check("the lesson can still be continued after the loop", /урока: ред 2/.test(b), b);
+    // two drills, each with its own progress
+    await page.click('#tabs button[data-t="lad"]');
+    await go(page, '[data-drill="up"]');
+    await page.waitForFunction(() => window.psaltika.state().k >= 2, null, { timeout: 30000 });
+    await page.click("#ldstop");
+    await idle(page, 5000);
+    await go(page, '[data-drill="oct"]');
+    await page.waitForFunction(() => window.psaltika.state().k >= 1, null, { timeout: 30000 });
+    await page.click("#ldstop");
+    await idle(page, 5000);
+    await reload();
+    const lb = await text(page, "#ldresume");
+    check("ladder: the drill left last is offered", /Долно и горно Ни, нота 2 от 11/.test(lb) && /На пауза/.test(await text(page, "#ldt")), lb);
+    check("ladder: the other drill kept its progress", /Отначало/.test(await text(page, '[data-drill="up"]')) && /Започни/.test(await text(page, '[data-drill="solo"]')));
+    check("ladder: its results are still there after a reload", await page.locator("#ldres").isVisible());
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();
   },
