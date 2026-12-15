@@ -46,9 +46,10 @@ Singing and ear training have separate review schedules. Missed notes are due im
 Successful recalls move the next review out by 1, 3, 7, 14 and finally 30 days. The daily
 mission links to practice for the notes that need attention.
 
-Open the trophy to explore 240 collectible achievements in 48 families with five tiers
-each. A grey character shows its requirement and progress. Equip an earned character
-to display it on the practice screen. Existing local records count toward the collection.
+Open the trophy to explore 240 achievements dedicated to 48 Orthodox saints.
+Grey seals hide the dedication and artwork until the goal is met. Search by number
+or task, or find unlocked dedications by name. Equip a miniature to display it on
+the practice screen. Existing local records count toward the collection.
 New cumulative statistics such as correct ear answers start with this version.
 
 ## How the voice is tracked

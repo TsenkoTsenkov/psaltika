@@ -1,81 +1,168 @@
-/** Original animal portraits. A family gets its own coat and outfit, and each
- * tier adds a different headdress and motion. No external images or fonts. */
+/** Original vector miniatures. The grey seal is a separate drawing so a
+ * locked illustration never enters the DOM, even in the enlarged preview. */
 import type { Achievement } from "../core/achievements";
+import type { Dedication } from "../core/dedications";
+import { saintPortrait } from "./saints";
 
 const palettes = [
-  ["#963d42", "#ec8852", "#fcce73", "#a53944"],
-  ["#174c52", "#69b9a2", "#cfe78a", "#116354"],
-  ["#533467", "#df7aa3", "#ffd29d", "#8d426e"],
-  ["#202752", "#6285d6", "#a6f1ff", "#385394"],
+  ["#173c51", "#812637", "#d96344"], ["#762c32", "#1a5264", "#48988e"],
+  ["#353056", "#7d274a", "#b25877"], ["#274c50", "#393051", "#8067a3"],
+  ["#893c2e", "#174240", "#5a9e85"], ["#24375d", "#8d4127", "#e58941"],
+  ["#15505c", "#294970", "#588cbb"], ["#663240", "#804120", "#d88a48"],
+  ["#343f2e", "#6f1c29", "#be5140"], ["#312f57", "#29616d", "#5cb4af"],
+  ["#5d2739", "#502948", "#a14c74"], ["#263358", "#74222b", "#d94c3e"],
 ];
-const coats = ["#ae774c","#ea793a","#c98c5c","#efb350","#ab6e46","#fae2cf","#876049","#8498aa","#ae6941","#e99936","#fff3d6","#d69244"];
-const ink = "#322339";
-const pair = (shape: string) => shape + `<g transform="translate(120) scale(-1 1)">${shape}</g>`;
-const gem = '<path d="M60 26l5 7-5 7-5-7Z" fill="var(--aura)"/>';
-const hats = [
-  '<path d="M39 38q21-11 42 0l-2 5q-19-9-38 0Z" fill="var(--robe)"/><circle cx="60" cy="36" r="4" fill="#ffdb72"/>',
-  '<path d="M42 37Q37 19 62 24t16 14Q60 33 42 37Z" fill="var(--robe)"/><path d="M54 23q-4-10-17-9 5 14 17 9" fill="#ffe89e"/><path d="M40 39q19-7 40 0" fill="none" stroke="#ffca65" stroke-width="4"/>',
-  '<path d="M37 39Q39 25 60 17q20 9 23 22Q60 32 37 39Z" fill="var(--robe)"/><circle cx="60" cy="17" r="4" fill="#ffe197"/><path d="M37 40q22-7 46 0" fill="none" stroke="#ffe197" stroke-width="4"/>' + gem,
-  pair('<path d="M57 35Q45 21 32 21l8 7-5 1 11 8Z" fill="#ffda75"/>') + '<path d="M60 15l4 9 10 1-8 7 3 10-9-6-9 6 3-10-8-7 10-1Z" fill="#ffd767"/>',
-  '<path d="M40 38l-5-20 15 10 10-16 10 16 15-10-5 20Q60 34 40 38Z" fill="#ffc34e"/>' + pair('<circle cx="35" cy="18" r="3" fill="#fff5a6"/>') + '<circle cx="60" cy="12" r="3" fill="#fff5a6"/>' + gem,
-];
-const costumes = [
-  '<path d="M36 78l24 21 24-21-9 26-15 6-16-6Z" fill="#e36545"/><path d="M39 83l21 22 21-22" fill="none" stroke="#fff1b1"/>',
-  '<path d="M60 101Q28 94 32 77q13 1 28 24ZM60 101Q92 94 88 77q-13 1-28 24Z" fill="#7faf5b"/><path d="M60 90l7 8-7 9-7-9Z" fill="#ffc960"/>',
-  pair('<path d="M60 96Q32 78 39 105l21-7" fill="#ed6796"/>') + '<circle cx="60" cy="96" r="6" fill="#ffcd69"/>',
-  '<path d="M34 79Q27 95 59 99T86 80Q59 88 34 79Z" fill="#497ec0"/><path d="M38 92q16 13 40 8" stroke="#90d5db" fill="none"/><path d="M60 87a9 9 0 1 0 9 11Q57 102 60 87" fill="#fff5b4"/>',
+const mirror = (s: string) => s + `<g transform="translate(120 0) scale(-1 1)">${s}</g>`;
+const star = (x: number, y: number, r: number) =>
+  `<path transform="translate(${x} ${y}) scale(${r})" d="M0-1Q.1-.1.8 0Q.1.1 0 1Q-.1.1-.8 0Q-.1-.1 0-1" fill="#ffffcf"/>`;
+const seal = `<svg class="companion sealed" viewBox="0 0 120 120" aria-hidden="true">
+  <circle cx="60" cy="60" r="55" fill="#a5a6ab" stroke="#7e8087" stroke-width="2"/>
+  <circle cx="60" cy="60" r="50" stroke="#f4f4f5" stroke-dasharray="2 4.28" stroke-width="3" fill="none"/>
+  <circle cx="60" cy="60" r="45" fill="#808188" stroke="#f5f5f5" stroke-width="2"/>
+  <path d="M60 18Q71 32 86 31Q87 47 102 60Q87 73 86 89Q71 88 60 102Q49 88 34 89Q33 73 18 60Q33 47 34 31Q49 32 60 18Z" fill="#96989e" stroke="#cacbd1" stroke-width="1.5"/>
+  <path d="M48 56V46a12 12 0 0 1 24 0v10" fill="none" stroke="#ededef" stroke-width="6"/>
+  <rect x="39" y="52" width="42" height="32" rx="6" fill="#f3f3f4" stroke="#777880" stroke-width="1.5"/>
+  <path d="M58 69a5 5 0 1 1 4 0l2 7h-8Z" fill="#777981"/>
+  </svg>`;
+
+const cross = `<path d="M60 17V34M55 21H65M51 26H69" stroke="#ffda7c" fill="none" stroke-width="2.7"/>`;
+const flame = `<path class="flame" fill="#ffb448" d="M60 25C58 37 44 43 60 52Q74 45 60 25"/>
+  <path fill="#fff3ac" d="M60 36Q52 47 60 51Q68 48 60 36"/>`;
+const symbols = [
+  // Vigil lamp
+  `<path d="M46 15L33 52M74 15L87 52M60 79v10" stroke="#ffd681" stroke-width="2.7" stroke-dasharray="4 2"/>
+   ${flame}<path d="M30 50H90L81 72 60 84 39 72Z" fill="var(--silk)" stroke="#d8913a" stroke-width="3"/>
+   <path d="M30 53H90L60 79Z" fill="var(--cloth)" stroke="#ffe597" stroke-width="3"/>
+   <path d="M60 56l7 8-7 9-7-9Z" fill="#ffe677"/><circle cx="60" cy="91" r="5" fill="#e69442" stroke="#ffeeb2" stroke-width="2"/>`,
+  // Bell
+  `<path d="M60 18V32" stroke="#ffdf90" stroke-width="5"/><circle cx="60" cy="79" r="10" fill="#dc9542"/>
+   <path d="M28 80Q39 70 40 48Q40 30 60 30T80 48Q81 70 92 80Z" fill="#c47a32" stroke="#ffdd8d" stroke-width="3"/>
+   <path d="M39 76Q44 66 46 50Q47 37 57 34L51 75Z" fill="#ffe49a"/>
+   <path d="M40 48H80M35 69H85M60 50V66M54 56H66" stroke="var(--cloth)" stroke-width="3"/>`,
+  // Dove and olive branch
+  `<path d="M76 65Q83 48 97 48Q95 57 86 56Q92 59 92 70Q81 70 76 65Z" fill="#bdd88e"/>
+   <path fill="#f9dda2" d="M44 70Q32 44 51 24L60 53 73 49 67 69Z"/>
+   <path fill="#fff4d3" stroke="#b87732" stroke-width="1.5" d="M86 62Q78 48 67 57Q45 57 29 32Q28 52 38 55Q26 57 46 66L25 84 44 84 50 91 58 79Q74 80 78 66Z"/>
+   <path d="M34 47Q47 60 60 61M39 56Q50 64 58 65" stroke="#dca354" stroke-width="2" fill="none"/><circle cx="75" cy="60" r="2" fill="#352239"/>`,
+  // Three candles
+  `${flame}${mirror(`<g transform="translate(-19 9)">${flame}</g>`)}
+   <path d="M60 50v34M41 59v18M79 59v18" stroke="#fff1bc" stroke-width="8"/>
+   <path d="M34 75Q60 89 86 75M60 80v12M45 94h30" fill="none" stroke="#daa250" stroke-width="6"/>`,
+  // Lily
+  `<path fill="#91b379" d="M58 97Q61 75 28 68Q30 84 56 85L57 97H62Q63 80 91 70Q79 67 62 77L61 55H57Z"/>
+   <path fill="#fff2ba" stroke="#e2a04b" stroke-width="2" d="M60 67Q46 60 26 58Q34 46 49 51Q32 41 34 30Q46 30 55 42Q49 33 60 20Q71 33 65 42Q74 30 86 30Q88 41 71 51Q86 46 94 58Q74 60 60 67Z"/>
+   <path d="M60 40L66 54 60 64 54 54Z" fill="#e39830"/>`,
+  // Processional cross
+  `<path d="M50 25H70L66 44 92 40V60L66 56 71 92H49L54 56 28 60V40L54 44Z" fill="#cc7e39" stroke="#ffe492" stroke-width="4"/>
+   <path d="M60 28V87M30 50H90" stroke="#ffe99c" stroke-width="3"/><path d="M60 38L72 50 60 62 48 50Z" fill="var(--cloth)" stroke="#fff0a5" stroke-width="2"/>`,
+  // Vine
+  `<path d="M60 47Q55 26 78 25M60 41Q38 20 24 46Q39 51 60 41Q80 28 93 47Q74 55 60 41" fill="#92bb83" stroke="#edce78" stroke-width="3"/>
+   ${[4,3,2,1].map((k,j) => Array.from({length:k},(_,i) =>
+    `<circle cx="${60+(i-(k-1)/2)*13}" cy="${54+j*12}" r="8" fill="var(--silk)" stroke="#ffdd80" stroke-width="2"/>`).join("")).join("")}`,
+  // Eight-pointed star
+  `<path d="M60 15L67 40 88 31 79 53 104 60 79 67 88 89 67 80 60 105 53 80 32 89 41 67 16 60 41 53 32 31 53 40Z" fill="#e7a349" stroke="#ffed99" stroke-width="2"/>
+   <path d="M60 20L65 55 98 60 65 65 60 100 55 65 22 60 55 55Z" fill="#fff4c4"/>
+   <circle cx="60" cy="60" r="10" fill="var(--cloth)" stroke="#ffe486" stroke-width="3"/>`,
 ];
 
-function animal(i: number): string {
-  const bird = i === 0 || i === 6;
-  const pointed = [1,3,7,11].includes(i);
-  const ears = pointed
-    ? '<path d="M27 58Q18 36 24 21L50 37" fill="var(--coat)"/><path d="M30 46l-2-16 12 9" fill="#ed937a"/>'
-    : i === 5
-      ? '<path d="M36 52Q10 10 27 9q13 0 21 32" fill="var(--coat)"/><path d="M38 39Q27 14 26 20t8 21" fill="#f2a88f" stroke="none"/>'
-      : i === 2
-        ? '<path d="M40 40Q22 27 30 13M28 27l-9-5" fill="none" stroke="#6b4137" stroke-width="6"/><path d="M37 56Q18 55 17 36q15-2 22 12" fill="var(--coat)"/>'
-        : i === 8 ? "" : '<circle cx="33" cy="38" r="14" fill="' + (i === 10 ? ink : 'var(--coat)') + '"/><circle cx="33" cy="38" r="7" fill="#e8977f"/>';
-  const mask = bird
-    ? pair('<ellipse cx="46" cy="60" rx="19" ry="20" fill="#fff4cc"/><path d="M26 41l1-15 32 18-3 8-25-10Z" fill="var(--coat)"/>')
-    : i === 10
-      ? pair('<ellipse transform="rotate(30 43 59)" cx="43" cy="59" rx="11" ry="14" fill="#493949" stroke="none"/>')
-      : [1,7,8,11].includes(i)
-        ? '<path d="M24 59Q42 47 60 68 78 47 96 59 87 90 60 89 33 88 24 59Z" fill="#fff2d6" stroke="none"/>'
-        : '<ellipse cx="60" cy="72" rx="19" ry="14" fill="#fff2d6" stroke="none"/>';
-  const mouth = bird
-    ? '<path d="M53 68q7-6 14 0l-7 10Z" fill="#ffae32"/>'
-    : '<path d="M54 67Q60 63 66 67L60 72Z" fill="#3c2739"/><path d="M52 73q4 6 8 0 4 6 8 0" fill="none"/>';
-  const details = [
-    "", "", pair('<path d="M36 51l2-4m6 2 2-4" stroke="#fff3cd" stroke-width="3"/>'),
-    pair('<path d="M34 71l-14-2m15 6-12 3M43 42l4 6" fill="none"/>'), "", "", "",
-    '<path d="M50 40l10 14 10-14" fill="#c1ccdc" stroke="none"/>', "",
-    pair('<path d="M40 42l4 6m5-7 2 4" stroke="#b75b31"/>'), "",
-    pair('<path d="M37 49l-9-6m8 11-9-2m-2-29-4-9M44 76l-14 3" fill="none"/>'),
-  ][i];
-  const mane = i === 9 ? '<path d="M24 79Q8 74 19 58 8 36 30 35 33 17 50 24 60 9 70 24 90 17 90 35 112 36 101 58 112 76 96 79 90 105 60 92 30 105 24 79Z" fill="#b55028"/>'
-    : i === 8 ? '<path d="M21 86l-7-26 8 1-7-22 13 4-2-17 16 5 5-12 11 8 12-10 5 12 16-6-2 14 14-4-6 24 9-2-9 32Z" fill="#714436"/>' : "";
-  return mane + (bird ? "" : pair(ears)) +
-    '<path d="M24 60Q26 29 60 30T96 60Q98 88 60 90 22 88 24 60Z" fill="var(--coat)"/>' +
-    mask + details + pair('<ellipse cx="37" cy="70" rx="6" ry="3" fill="#ed8180" opacity=".6" stroke="none"/><g class="eyes"><ellipse cx="45" cy="59" rx="5.5" ry="7" fill="#302239"/><circle cx="47" cy="56" r="2.4" fill="white" stroke="none"/></g>') + mouth;
+function chapel(n: number): string {
+  const skyline = (n + Math.floor(n / 12)) % 3;
+  const night = n % 5 < 2;
+  const hillside = n % 4;
+  const sky = night ? '<path d="M37 24a11 11 0 1 0 10 16A13 13 0 0 1 37 24" fill="#fff1b3"/>' + star(85, 32, 5)
+    : `<circle cx="${n % 3 === 0 ? 34 : 86}" cy="38" r="9" fill="#ffedac"/>`;
+  const trees = '<path fill="#183c40" d="M22 78Q20 59 26 45Q32 61 29 78ZM30 79Q27 64 34 56Q38 66 36 79Z"/>';
+  const roof = ["#d46839", "#499a9b", "#d69336", "#7a90ba"][Math.floor(n / 2) % 4];
+  const tower = `<path fill="#ffe0a2" d="M45 80V43H75V80Z"/><path d="M60 45H75V77H60" fill="#db9956"/>
+    <path d="M41 46Q43 34 60 30Q77 34 79 46Z" fill="${roof}" stroke="#ffde8c" stroke-width="2"/>
+    <path d="M60 32Q52 38 53 44" fill="none" stroke="#fff4ac" stroke-width="2.5"/>
+    <path d="M49 61V52Q51 48 53 52V61ZM58 61V52Q60 48 62 52V61ZM67 61V52Q69 48 71 52V61Z" fill="#422d39"/>`;
+  return `${sky}
+    <path d="M17 72L33 49 50 75 79 51 103 75Q97 92 60 102Q28 97 17 72" fill="var(--silk)" opacity=".8"/>
+    ${hillside < 2 ? mirror(trees) : ""}
+    ${skyline === 1 ? mirror(`<g transform="translate(-1 37) scale(.61)">${cross}${tower}</g>`)
+      : skyline === 2 ? `<g transform="translate(-8 17) scale(.72)">${cross}${tower}</g>` : ""}
+    ${skyline === 2 ? `<g transform="translate(22 11) scale(.8)">${cross}${tower}</g>`
+      : skyline === 0 ? `${cross}<path fill="#fff1b3" d="M46 69V50A14 14 0 0 1 74 50V69"/><path d="M40 49L60 30 80 49Z" fill="${roof}" stroke="#ffda83" stroke-width="2"/><path d="M55 60V56A5 5 0 0 1 65 56V60Z" fill="#502d2e"/>`
+      : cross + tower}
+    <path d="M33 87V73L60 58 87 73V87Q60 104 33 87" fill="#ffe5ab"/>
+    <path d="M33 73L60 58 87 73" fill="none" stroke="${roof}" stroke-width="6"/>
+    <path d="M51 95V80A9 9 0 0 1 69 80V95" fill="#4a2d32" stroke="#d18645" stroke-width="3"/>
+    ${mirror('<rect x="39" y="77" width="6" height="11" rx="3" fill="#99512d"/>')}
+    <path d="M39 95H81L72 101H48Z" fill="#ffca71"/>`;
+}
+
+function manuscript(a: Dedication): string {
+  const initial = a.saint.split(" ").find(word => !word.endsWith("."))?.[0];
+  const type = (a.index + Math.floor(a.index / 12)) % 4;
+  if (type === 1) return `<g transform="rotate(10 60 60)">
+    <path d="M31 33Q31 24 40 24H85V95H38Q31 95 31 88Z" fill="#f3cb7e" stroke="#44232a" stroke-width="2"/>
+    <rect x="31" y="24" width="57" height="66" rx="4" fill="var(--cloth)" stroke="#ffdd8e" stroke-width="3"/>
+    <path d="M41 25V89M47 31H82V83H47Z" fill="none" stroke="#d58a45" stroke-width="2.5"/>
+    <path d="M65 36V77M51 53H79" stroke="#ffe290" stroke-width="6"/><path d="M65 45L73 53 65 61 57 53Z" fill="#62cbb2" stroke="#ffeac1" stroke-width="2"/>
+    <path d="M31 33H41M31 48H41M31 65H41M31 79H41" stroke="#fff1c1" stroke-width="3"/></g>`;
+  if (type === 2) return `<g transform="rotate(8 60 60)">
+    <path d="M34 30H90L81 90H25Z" fill="#ffe5ab"/>
+    <path d="M30 31H86M25 90H82" stroke="#cf884d" stroke-width="11" stroke-linecap="round"/>
+    <path d="M30 29H86M25 88H82" stroke="#ffda80" stroke-width="3"/>
+    <text x="49" y="63" text-anchor="middle" font-family="Georgia,serif" font-size="29" font-weight="bold" fill="#a83426">${initial}</text>
+    <path d="M38 69H69M36 76H57" stroke="#813e2f" stroke-width="2.5"/>
+    <path d="M62 65Q65 26 95 26Q93 53 62 65" fill="var(--silk)" stroke="var(--cloth)" stroke-width="2"/>
+    <path d="M57 72L86 35" stroke="var(--cloth)" stroke-width="2"/></g>`;
+  if (type === 3) return `<path fill="#f9dda0" stroke="#bd7733" stroke-width="2" d="M33 25H87V95H33Z"/>
+    <path d="M39 36H81M39 86H81" stroke="var(--cloth)" stroke-width="8"/>
+    <path d="M39 36H81M39 86H81" stroke="#ffa94c" stroke-dasharray="3 4" stroke-width="5"/>
+    <text x="60" y="73" font-family="Georgia,serif" text-anchor="middle" font-size="41" font-weight="bold" fill="var(--cloth)">${initial}</text>
+    ${star(42,49,6)}${star(77,72,5)}`;
+  return `<g transform="rotate(-8 60 60)">
+    <path d="M29 36Q45 22 61 34Q77 22 93 36V91Q78 82 60 96Q42 82 26 91Z" fill="var(--cloth)" stroke="#ffcd73" stroke-width="3"/>
+    <path d="M31 31Q45 23 60 32Q75 23 89 31V85Q76 78 60 89Q44 78 31 85Z" fill="#fff1be"/>
+    <path d="M60 32V89" stroke="#cc8a42" stroke-width="3"/>
+    <text x="45" y="58" font-family="Georgia,serif" text-anchor="middle" font-weight="bold" font-size="24" fill="#a2372a">${initial}</text>
+    <path d="M35 65H55M35 71H52M66 41H84M66 56H80M66 70H84" stroke="#71412f" stroke-width="2.5"/>
+    <path d="M66 50q6-5 18-3M66 65q2-9 10-4h8M66 78l6-3h9" fill="none" stroke="#ac4130" stroke-width="2.2"/>
+    <path fill="#b53f31" d="M70 81L78 80V99L74 96 70 99Z"/></g>`;
+}
+
+function medallion(art: Dedication, tier: number): string {
+  const n = art.index;
+  const core = tier === 1 ? symbols[n % symbols.length] : tier === 2 ? chapel(n)
+    : tier === 3 ? manuscript(art) : saintPortrait(art.saint, n);
+  const family = Math.floor(n / 12);
+  const beads = [24, 16, 20, 32][family];
+  const gems = Array.from({ length: beads }, (_, i) =>
+    `<g transform="rotate(${360*i/beads} 60 60)" fill="${i % 2 ? "#ffe59a" : "var(--silk)"}">${[
+      '<path d="M60 4L64 8 60 12 56 8Z"/>',
+      '<circle cx="60" cy="8" r="3" stroke="#ffe5aa"/>',
+      '<path d="M53 6L60 10 67 6" fill="none" stroke="#ffe9a4" stroke-width="2.8"/>',
+      '<rect x="57" y="5" width="6" height="6" rx="1"/>',
+    ][family]}</g>`).join("");
+  if (tier === 4) {
+    const arch = "M10 109V55a50 50 0 0 1 100 0V109Q60 119 10 109Z";
+    return `<path d="${arch}" fill="var(--field)" stroke="#bd7733" stroke-width="8"/>
+      <path d="${arch}" fill="none" stroke="#fff0a0" stroke-width="4" stroke-dasharray="${4 + family} 2"/>
+      <path d="M19 97V53A41 41 0 0 1 101 53V97" fill="var(--cloth)" stroke="#ffdb7c" stroke-width="3"/>
+      <path d="M21 98V55A39 39 0 0 1 99 55V98" fill="var(--field)" stroke="#d87a41" stroke-width="4" stroke-dasharray="2 3"/>
+      ${mirror('<rect x="14" y="62" width="10" height="41" rx="3" fill="#e69b4c" stroke="#ffe8a6" stroke-width="2"/><path d="M18 65V99" stroke="#fff2b0" stroke-width="3"/>')}
+      <g transform="translate(0 3)">${core}</g>
+      <path d="M14 106Q60 116 106 106" stroke="#ffe197" stroke-width="4" fill="none"/>
+      <g class="shine">${star(18,55,7)}${star(102,55,7)}${star(60,108,5)}</g>`;
+  }
+  return `<circle cx="60" cy="60" r="57" stroke="#e9a443" stroke-width="3" fill="var(--field)"/>
+    <g class="orbit">${gems}</g>
+    <circle cx="60" cy="60" r="47" fill="var(--field)" stroke="#ffdf90" stroke-width="2"/>
+    <circle cx="60" cy="60" r="44" stroke="#f7be65" stroke-width="2" fill="none" opacity=".55" stroke-dasharray="1 3"/>
+    ${core}
+    <g class="shine">${star(16, 52, 6)}${star(103, 68, 6)}${star(88, 17, 5)}</g>`;
 }
 
 export function portrait(a: Achievement): string {
-  const species = a.family % 12;
-  const series = Math.floor(a.family / 12);
-  const [sky, rim, glow, robe] = palettes[series];
-  const accent = ["#dd9364","#e4e6f4","#ffce62","#80eee5","#ff9cfc"][a.tier];
-  const stars = Array.from({ length: 10 + a.tier * 2 }, (_, n) =>
-    `<path transform="rotate(${n * 360 / (10 + 2 * a.tier)} 60 60)" d="M60 2l2 5-2 5-2-5Z"/>`).join("");
+  if (!a.earned || !a.dedication) return seal;
+  const i = a.dedication.index;
+  const [field, cloth, silk] = palettes[(i + 5 * Math.floor(i / palettes.length)) % palettes.length];
+  const glow = ["#ffd479","#ffae59","#8bdbd8","#ffb483","#fff3a4"][a.tier];
   return `<svg aria-hidden="true" class="companion tier-${a.tier}" viewBox="0 0 120 120"
-    style="--coat:${coats[species]};--aura:${glow};--robe:${robe};--rim:${accent};--tempo:${2400 + 29 * a.family + a.tier * 110}ms">
-    <circle cx="60" cy="60" r="57" fill="${sky}" stroke="${accent}" stroke-width="3"/>
-    <g class="orbit" fill="${accent}">${stars}</g>
-    <circle cx="60" cy="60" r="47" fill="${rim}" stroke="${glow}" stroke-width="2"/>
-    <g class="character" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M26 91Q60 52 94 91Q60 124 26 91Z" fill="${robe}"/>
-      ${animal(species)}${costumes[series]}${hats[a.tier]}
-    </g>
-    <g class="shine" fill="#fffacd">${pair('<path d="M15 64l2 7 6 2-6 2-2 8-2-8-6-2 6-2Z"/>')}</g>
+    style="--field:${field};--cloth:${cloth};--silk:${silk};--rim:#e9a846;--aura:${glow};--tempo:${2400 + 29 * a.family + a.tier * 110}ms">
+    ${medallion(a.dedication, a.tier)}
   </svg>`;
 }

@@ -28,7 +28,12 @@ body:has(#album[open]) {overflow:hidden}
 #feature {order:2;color:#fff5da;background:radial-gradient(ellipse at 50% 33%,#3b466b,transparent 58%),#16223b;border-radius:18px;padding:20px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;overflow:hidden}
 .art {width:min(75%,195px);position:relative}
 .companion {display:block;width:100%;flex:none;overflow:visible}
-.locked .companion {filter:grayscale(1);opacity:.57}
+.locked .companion {filter:grayscale(1);opacity:.52}
+.token.locked {background:light-dark(#eeede9,#272d39)}
+.art.locked {width:min(60%,160px)}
+#feature:has(.locked) {background:radial-gradient(ellipse at 50% 33%,#495161,transparent 58%),#222b3b}
+.motif {font-size:13px;font-weight:700;color:#ffdc95;margin-bottom:8px}
+.art.locked+.description .motif {font-weight:500;color:#d0d5df}
 .art.locked .companion {opacity:.78}
 .earned .companion,.unlock .companion,.rank .companion {filter:drop-shadow(0 1px 5px color-mix(in srgb,var(--rim) 66%,transparent))}
 .description {position:relative;width:100%}
@@ -50,7 +55,7 @@ body:has(#album[open]) {overflow:hidden}
 .token .icon {width:13px;height:13px}
 .token.earned {background:light-dark(#fff3db,#373034);color:var(--ink)}
 .token[aria-pressed=true] {border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
-.token:hover .companion {opacity:1}
+.token.locked:hover .companion,.token.locked[aria-pressed=true] .companion {opacity:.78}
 .pages {display:flex;flex-direction:column;justify-content:space-between}
 .pages-nav {justify-content:center;margin-top:12px;font-size:13px;color:var(--mut)}
 .pages-nav button {padding:8px}
@@ -60,16 +65,9 @@ body:has(#album[open]) {overflow:hidden}
   .earned .companion:is(.tier-3,.tier-4),.art.earned .companion,.unlock .companion {animation:glow var(--tempo) ease-in-out infinite alternate}
   :is(.art.earned,.unlock,.token.earned:hover,.rank) .orbit {animation:spin 32s linear infinite;transform-origin:center}
   :is(.art.earned,.unlock,.token.earned:hover,.rank) .shine {animation:sparkle 1.65s ease-in-out infinite alternate;transform-origin:center}
-  :is(.art.earned,.unlock,.token.earned:hover,.rank) .character {animation:bob var(--tempo) ease-in-out infinite;transform-origin:50% 80%}
-  :is(.art.earned,.unlock,.token.earned:hover,.rank) .eyes {animation:blink 4.5s ease infinite;transform-origin:50% 49%}
-  .tier-0 {--tilt:2deg;--rise:-2px}
-  .tier-1 {--tilt:-6deg;--rise:-1px}
-  .tier-2 {--tilt:5deg;--rise:-4px}
-  .tier-3 {--tilt:-3deg;--rise:-6px}
-  .tier-4 {--tilt:7deg;--rise:-5px}
+  :is(.art.earned,.unlock,.token.earned:hover,.rank) .flame {animation:flicker 1.2s ease-in-out infinite alternate;transform-origin:50% 42%}
+  @keyframes flicker {to {transform:scale(.9,1.12) rotate(5deg)}}
   @keyframes glow {from {filter:drop-shadow(0 0 3px var(--rim))} to {filter:drop-shadow(0 0 10px var(--aura))}}
-  @keyframes bob {50% {transform:translateY(var(--rise)) rotate(var(--tilt))}}
-  @keyframes blink {0%,93%,99%,100% {transform:scaleY(1)} 96% {transform:scaleY(.08)}}
   @keyframes sparkle {from {opacity:.4;transform:scale(.91)} to {opacity:1;transform:scale(1.05)}}
   @keyframes spin {to {transform:rotate(360deg)}}
   @keyframes appear {from {transform:translateY(16px) scale(.8);opacity:0}}
@@ -101,7 +99,8 @@ body:has(#album[open]) {overflow:hidden}
   .pages-nav {margin-top:8px}
   #feature {order:0;flex-direction:row;gap:15px;text-align:left;min-height:147px;padding:12px}
   #feature:empty {display:none}
-  .art {width:26%;flex:none}
+  .art,.art.locked {width:26%;flex:none}
+  .motif {font-size:12px;margin:3px 0 6px}
   .description h3 {font-size:16px;margin:4px 0}
   .description small {font-size:10px}
   .description p {font-size:12px;margin:0}

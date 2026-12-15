@@ -1,16 +1,15 @@
+import { dedication, type Dedication } from "./dedications";
 import { EXERCISES } from "./exercises";
 import { longestStreak, starsOf, type Progress } from "./game";
 
 export const GROUPS = { path: "Напредък", ex: "Упражнения", lad: "Стълбица", ear: "Слух" };
 export type Group = keyof typeof GROUPS;
-export const TIERS = ["Искра", "Блясък", "Сияние", "Звезда", "Корона"];
-const ANIMALS = ["Бухал", "Лисица", "Елен", "Коте", "Мече", "Заек", "Сокол", "Вълк", "Таралеж", "Лъв", "Панда", "Рис"];
-const PLACES = ["на зората", "на гората", "на залеза", "на нощта"];
 
 export interface Achievement {
   id: string;
   group: Group;
   name: string;
+  dedication?: Dedication;
   family: number;
   tier: number;
   objective: string;
@@ -24,7 +23,7 @@ const DRILLS: Record<string, string> = {
   thirds: "През стъпка", rand: "Изпей нотата", weak: "Слабите ми ноти", wide: "Под Ни и над Ни′", low: "Слизане към ниските ноти",
 };
 
-/** All goals use personal records or cumulative counters, so an earned companion
+/** All goals use personal records or cumulative counters, so an earned seal
  * can never be lost. IDs depend only on the activity and threshold. */
 export function achievements(p: Progress): Achievement[] {
   const result: Achievement[] = [];
@@ -33,10 +32,12 @@ export function achievements(p: Progress): Achievement[] {
   const ladder = Object.keys(DRILLS).map(k => p.best["lad:" + k] ?? 0);
   const stars = Object.values(p.best).reduce((sum, score) => sum + starsOf(score), 0);
   function family(index: number, group: Group, key: string, value: number, goals: number[], title: string) {
-    const name = ANIMALS[index % 12] + " " + PLACES[Math.floor(index / 12)];
     goals.forEach((goal, tier) => {
+      // Do not leak a locked name via search, titles or accessibility labels.
+      const art = value >= goal ? dedication(index, tier) : undefined;
       result.push({
-        id: key + "/" + goal, group, name: name + " · " + TIERS[tier], family: index, tier,
+        id: key + "/" + goal, group, family: index, tier, dedication: art,
+        name: art ? "Св. " + art.saint + " · " + art.motif : "Скрито отличие",
         objective: title.replace("{}", String(goal)), current: Math.min(goal, value), goal, earned: value >= goal,
       });
     });

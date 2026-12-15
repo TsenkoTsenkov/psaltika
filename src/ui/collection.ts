@@ -5,7 +5,8 @@ import { $, esc, pop } from "./dom";
 import { icon } from "./icons";
 
 const number = (a: Achievement) => "#" + String(a.family * 5 + a.tier + 1).padStart(3, "0");
-const tileLabel = (a: Achievement) => a.name + (a.earned ? ", отключено" : ", заключено");
+const tileLabel = (a: Achievement) => number(a) + " · " +
+  (a.earned ? a.name + ", отключено" : "Скрито отличие, заключено. " + a.objective);
 
 export function collectionLink(list: Achievement[], selected?: Achievement): string {
   const count = list.filter(a => a.earned).length;
@@ -51,10 +52,11 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
       <div class="art ${a.earned ? "earned" : "locked"}">${portrait(a)}</div>
       <div class="description">
         <small>${number(a)} · ${GROUPS[a.group]} · ${a.earned ? "Отключено" : "Заключено"}</small>
-        <h3>${esc(a.name)}</h3>
+        <h3>${a.dedication ? "Св. " + esc(a.dedication.saint) : "Скрито отличие"}</h3>
+        <div class="motif">${a.dedication ? esc(a.dedication.motif) : "Изпълни задачата, за да го разкриеш."}</div>
         <p>${esc(a.objective)}</p>
         <div class="completion"><progress max="${a.goal}" value="${a.current}"></progress><b>${a.current} / ${a.goal}</b></div>
-        ${a.earned ? `<button class="pri" id="equip">${selectedNow ? "Свали значката" : "Избери за профила"}</button>`
+        ${a.earned ? `<button class="pri" id="equip">${selectedNow ? "Свали отличието" : "Избери за профила"}</button>`
           : activity ? `<button id="practice-link">Към задачата ${icon("right")}</button>` : ""}
       </div>`;
   }

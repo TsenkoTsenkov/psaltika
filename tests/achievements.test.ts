@@ -4,15 +4,37 @@ import { addRun, emptyProgress, longestStreak, score } from "../src/core/game";
 import { portrait } from "../src/ui/companions";
 
 describe("achievement collection", () => {
-  it("has unique, initially locked rewards with distinct art and attainable goals", () => {
+  it("conceals every dedication and drawing until the goal is met", () => {
     const all = achievements(emptyProgress());
     expect(all.length).toBe(240);
-    for (const property of ["id", "name", "objective"] as const) {
+    for (const property of ["id", "objective"] as const) {
       expect(new Set(all.map(a => a[property])).size).toBe(all.length);
     }
-    expect(new Set(all.map(portrait)).size).toBe(all.length);
+    expect(new Set(all.map(portrait)).size).toBe(1);
+    expect(all.every(a => a.name === "Скрито отличие" && !a.dedication)).toBe(true);
+    expect(portrait(all[0])).toContain("sealed");
     expect(all.every(a => !a.earned && a.goal > 0 && !portrait(a).includes("undefined"))).toBe(true);
     expect(all.filter(a => a.id.includes(":")).every(a => a.goal <= 100)).toBe(true);
+  });
+
+  it("reveals 48 saints with five designs per saint and distinct dedications per goal", () => {
+    const p = emptyProgress();
+    p.total = 10000;
+    p.feats = { sessions: 100, missions: 30, perfect: 50, improved: 40, combo: 16, answers: 250, landings: 500, longest: 30 };
+    for (const a of achievements(p)) if (a.id.includes(":")) p.best[a.id.split("/")[0]] = 100;
+    const all = achievements(p);
+    expect(all.every(a => a.earned && a.dedication && !portrait(a).includes("undefined"))).toBe(true);
+    expect(new Set(all.map(a => a.name)).size).toBe(240);
+    const art = all.map(a => portrait(a).replace(/--tempo:\d+ms/, ""));
+    expect(new Set(art).size).toBe(240);
+    expect(art.some(svg => svg.includes("sealed"))).toBe(false);
+    expect(new Set(all.map(a => a.dedication?.saint)).size).toBe(48);
+    for (let i = 0; i < 48; i++) {
+      expect(new Set(all.filter(a => a.family === i).map(a => a.dedication?.saint)).size).toBe(5);
+    }
+    for (let t = 0; t < 5; t++) {
+      expect(new Set(all.filter(a => a.tier === t).map(a => a.dedication?.saint)).size).toBe(48);
+    }
   });
 
   it("recognises older records without replay and never removes a previously earned tier", () => {

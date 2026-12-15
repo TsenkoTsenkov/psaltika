@@ -78,14 +78,25 @@ const scenarios = {
     })));
     await page.reload();
     await page.click("#collection");
-    check("240 characters, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
+    check("240 dedications, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
+    check("first dedication is visible after earning it", (await text(page, "#feature")).includes("Йоан Кукузел"));
+    await page.selectOption("#album-status", "locked");
+    await page.click('[data-badge="days/2"]');
+    check("locked artwork, title and accessible names remain secret", await page.evaluate(() => {
+      const tiles = document.querySelectorAll(".token.locked");
+      return tiles.length > 0 && [...tiles].every(t => t.querySelector(".sealed") && !t.outerHTML.includes("Сладкопевец")) &&
+        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Сладкопевец");
+    }));
+    await page.fill("#album-search", "Сладкопевец");
+    check("search cannot reveal hidden dedications", await page.locator("#grid .token").count() === 0);
+    await page.fill("#album-search", "");
     await page.selectOption("#album-status", "earned");
     await page.click('[data-badge="ex:lad1/95"]');
     await page.click("#equip");
     await page.click("#album-close");
     await page.reload();
     await page.waitForSelector(".rank .companion");
-    check("equipped character survives reload", !!(await page.locator(".rank .tier-3").count()));
+    check("equipped dedication survives reload", !!(await page.locator(".rank .tier-3").count()));
     await page.setViewportSize({ width: 390, height: 800 });
     await page.click("#collection");
     await page.selectOption("#album-status", "locked");
