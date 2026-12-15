@@ -18,6 +18,7 @@ function syncNi(): void {
       el.innerHTML =
         NI_PRESETS.map((p) => {
           const hz = midiToHz(p.midi);
+          if (id === "nisel") return `<option value="${p.midi}">${western(hz).letter} · ${hz.toFixed(1)} Hz</option>`;
           return `<option value="${p.midi}">Ни = ${western(hz).letter}${p.voice ? " · " + p.voice : ""} (${hz.toFixed(1)} Hz)</option>`;
         }).join("") + '<option value="custom">Собствена височина</option>';
     }
@@ -35,6 +36,8 @@ export function syncForm(): void {
   $<HTMLSelectElement>("passes").value = String(S.passes);
   $<HTMLSelectElement>("demo").value = S.demo ? "1" : "0";
   $<HTMLSelectElement>("focusm").value = S.focus;
+  $<HTMLSelectElement>("cue").value = S.cue ? "1" : "0";
+  $<HTMLSelectElement>("warm").value = S.warmup ? "1" : "0";
   $<HTMLSelectElement>("stats").value = S.stats ? "1" : "0";
   const key = S.steps.join(",");
   const preset = $<HTMLSelectElement>("preset");
@@ -87,6 +90,8 @@ export function initSettings(): void {
   sel("passes", (v) => (S.passes = Math.max(1, Math.min(3, +v || 2))));
   sel("demo", (v) => (S.demo = v === "1"));
   sel("focusm", (v) => (S.focus = v === "always" || v === "never" ? v : "auto"));
+  sel("cue", (v) => (S.cue = v === "1"));
+  sel("warm", (v) => (S.warmup = v === "1"));
   sel("stats", (v) => {
     S.stats = v === "1";
     statsChanged();

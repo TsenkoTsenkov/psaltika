@@ -151,7 +151,7 @@ code{background:var(--card);padding:1px 5px;border-radius:5px;font-size:14px}
 /* ---- full-screen singing view (src/ui/focus.ts) ---- */
 body.focus{overflow:hidden}
 body.focus .wrap{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:0 max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
-body.focus .wrap>h1,body.focus .wrap>.sub,body.focus #game,body.focus nav,body.focus .pop{display:none!important}
+body.focus .top,body.focus .rail,body.focus .page-title,body.focus .pop,body.focus #update{display:none!important}
 body.focus .wrap>section{flex:1;min-height:0;display:flex;flex-direction:column}
 body.focus .fbar{display:flex;align-items:center;gap:10px;flex:none;padding:max(6px,env(safe-area-inset-top)) 0 2px}
 body.focus .fbar b{flex:1;font-size:15px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -167,7 +167,9 @@ body.focus .needle{height:16px;margin:12px 0 6px}
 body.focus .needle i{height:28px;top:-6px;width:5px}
 
 /* the exercise: note, needle and ladder on top, the neumes below, the buttons at the bottom */
-body.focus #t-ex>:not(.fbar,.stage,#exctl,#msg,#coach,#sheet,.fig){display:none}
+body.focus #t-ex>:not(.fbar,.studio,#msg,#coach,#sheet,.fig){display:none}
+body.focus .studio{display:contents}
+body.focus .ticks{display:none}
 body.focus #t-ex .fbar{order:0}
 body.focus #t-ex .stage{order:1;flex:none;margin:4px 0 8px;height:clamp(140px,30dvh,300px);grid-template-columns:minmax(64px,18%) minmax(0,1fr) minmax(84px,22%)}
 body.focus #t-ex .stage>*{height:100%}

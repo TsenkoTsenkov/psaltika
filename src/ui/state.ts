@@ -1,5 +1,6 @@
 /** Settings and everything remembered between visits (localStorage). */
 import type { MicOpts } from "../audio/mic";
+import { dueNotes, recall, reviewTake, type Reviews } from "../core/review";
 import type { Exercise } from "../core/exercises";
 import { DIATONIC, hzOfDeg, type Steps } from "../core/scale";
 
@@ -13,6 +14,10 @@ export interface Settings {
   ttol: number;
   bpm: number;
   guide: boolean;
+  /** Automatically sound the opening note when selecting an exercise. */
+  cue: boolean;
+  /** Unscored tuner on the exercise screen if mic access is already granted. */
+  warmup: boolean;
   ison: boolean;
   names: boolean;
   /** Latency correction, ms. */
@@ -42,6 +47,8 @@ export const DEF: Settings = {
   ttol: 120,
   bpm: 60,
   guide: true,
+  cue: true,
+  warmup: true,
   ison: true,
   names: true,
   lat: 0,
@@ -74,6 +81,17 @@ export const LS = {
     }
   },
 };
+
+const reviews = LS.get<Reviews>("review", {});
+export const due = (skill: "ear" | "voice"): number[] => dueNotes(reviews, skill, new Date());
+export function rememberVoice(notes: { deg: number; ok: boolean }[]): void {
+  reviewTake(reviews, notes, new Date());
+  LS.set("review", reviews);
+}
+export function rememberEar(d: number, ok: boolean): void {
+  recall(reviews, "ear", d, ok, new Date());
+  LS.set("review", reviews);
+}
 
 export const S: Settings = { ...DEF, ...LS.get<Partial<Settings>>("settings", {}) };
 if (!Array.isArray(S.steps) || S.steps.length !== 7) S.steps = [...DEF.steps];

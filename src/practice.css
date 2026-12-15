@@ -1,0 +1,421 @@
+/* Practice room, navigation and progress. The full-screen view keeps its own layout. */
+:root {
+  --bg: light-dark(#f8f6f1, #141923);
+  --card: light-dark(#fffefa, #202737);
+  --ink: light-dark(#1d273e, #f8f5ed);
+  --mut: light-dark(#61697a, #b6bfd0);
+  --line: light-dark(#e2dfd8, #394457);
+  --red: light-dark(#a03936, #ff9483);
+  --gold: light-dark(#b47b25, #f3bb62);
+  --ok: light-dark(#22745c, #75dcaf);
+  --tint: light-dark(#f6e8e3, #472e34);
+  --shadow: 0 3px 8px #28202a05;
+  --serif: Georgia, "Times New Roman", serif;
+}
+body {font-weight:500}
+.icon {width:20px;height:20px;flex:none;vertical-align:middle}
+button,.filebtn {display:inline-flex;justify-content:center;align-items:center;gap:8px;font-weight:700}
+button.pri {background:#a03936;border-color:#a03936}
+button.pri:hover {background:#862d2a}
+button:not(.pri):hover,.filebtn:hover {color:var(--red);border-color:var(--red)}
+button:focus-visible,.filebtn:focus-within,.picker:focus-within {outline:3px solid var(--gold);outline-offset:2px}
+label {font-weight:700;margin-bottom:5px}
+select,input,textarea {background:var(--card)}
+.sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.top {border-bottom:1px solid var(--line);background:var(--card)}
+.mast,.wrap {max-width:none;width:min(1216px,94%);margin:auto;padding:0}
+.mast {display:flex;align-items:center;gap:clamp(16px,3vw,48px)}
+.mast h1 {display:flex;gap:10px;align-items:center;font:700 30px/1 var(--serif);margin:0;color:var(--red);flex:none}
+#tabs .short {display:none}
+#tabs {order:1;flex:1;margin:0;border:none;gap:clamp(4px,1vw,18px);scrollbar-width:none;align-items:center}
+#tabs button {display:flex;padding:0 6px;font-size:14px;min-height:77px;border-bottom-width:3px;gap:7px;padding-top:3px}
+#tabs button.act {color:var(--red)}
+#tabs .icon {width:19px;height:19px}
+#tabs [data-t=set] {margin-left:auto}
+#streak {order:2;min-height:38px;gap:4px;padding:4px 12px;color:light-dark(#a44713,#ffbc7d);background:light-dark(#fff2df,#402d25);border:1px solid light-dark(#f4e3c9,#63432b);font-size:13px;border-radius:20px}
+#streak .icon {color:#eb8737}
+#tabs button:focus-visible {outline-offset:-3px}
+body:not(.focus) .wrap {display:grid;grid-template-columns:minmax(0,1fr) clamp(282px,26%,320px);gap:22px clamp(20px,2.4vw,36px);padding:32px 0 64px;align-items:start}
+.rail {grid-column:2;grid-row:1}
+.wrap>section {grid-row:1;grid-column:1}
+#update {grid-column:1/-1;grid-row:1;margin:0}
+#update~.rail,#update~section {grid-row:2}
+.ex-title,.switch-ex,.picker,.stepper,.section-title,.chart-title,h2[data-icon] {display:flex;align-items:center}
+.ex-title {justify-content:space-between;gap:12px}
+#exnum,.rank small {font-size:12px;font-weight:800;letter-spacing:1.55px;color:var(--red);text-transform:uppercase;margin:0 0 4px}
+#extitle,.page-title {font:700 clamp(27px,2.55vw,35px)/1.2 var(--serif);letter-spacing:-.7px;overflow-wrap:anywhere}
+.page-title {margin:0 0 12px}
+.picker {position:relative;gap:12px;border-radius:5px;width:fit-content}
+.picker:hover {color:var(--red)}
+.picker>span:last-of-type {flex:none;color:var(--red)}
+#pick {position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;min-height:0}
+.switch-ex {gap:8px;flex:none}
+.switch-ex button {width:40px;min-height:40px;padding:0;border-radius:50%}
+.setup {display:grid;grid-template-columns:1.15fr .85fr 1.25fr 1fr;gap:13px;margin:20px 0}
+.setup label {font-size:12px}
+.setup select,.stepper {height:44px;font-weight:700;font-size:14px;box-shadow:var(--shadow);border-radius:10px}
+.stepper {background:var(--card);border:1px solid var(--line)}
+.stepper>* {border:none;background:none;min-height:40px;padding:0}
+.stepper input {appearance:textfield;text-align:center;font-weight:700}
+.stepper input::-webkit-inner-spin-button {appearance:none}
+.stepper button {width:35px;flex:none;color:var(--mut)}
+.stepper button .icon {width:16px}
+.stepper button:hover {background:var(--tint)}
+
+/* The illustration recedes behind the conductor and pitch ladder during a take. */
+body:not(.focus) .studio {position:relative;border-radius:20px;background:#131f37 url("/vespers.svg") no-repeat center top/100% calc(100% - 60px);box-shadow:var(--shadow);isolation:isolate}
+body:not(.focus) .performing .studio::before {position:absolute;content:"";inset:0;border-radius:inherit;background:#0e1c32b3;z-index:-1}
+body:not(.focus) .studio .stage {margin:0;grid-template-columns:21% minmax(0,1fr) 21%;gap:8px;align-items:center;padding:18px 22px 4px}
+body:not(.focus) #t-ex:not(.performing) :is(.hand,.lad) {visibility:hidden}
+body:not(.focus) .studio .now {height:206px;align-items:center;background:transparent;color:#fff9ed;padding:0;text-align:center}
+body:not(.focus) #nowt {color:#ffdc9c;font-size:14px;font-weight:700}
+body:not(.focus) #t-ex:not(.performing) #nowt {font-size:12px;letter-spacing:2px;text-transform:uppercase;display:flex;align-items:center;gap:14px}
+body:not(.focus) #t-ex:not(.performing) #nowt::before,body:not(.focus) #t-ex:not(.performing) #nowt::after {content:"";height:1px;width:32px;background:#edc68088}
+body:not(.focus) #nown {font:700 82px/1.05 var(--serif)}
+body:not(.focus) #nowh {font-size:16px;font-weight:600;white-space:normal;height:auto;min-height:24px;line-height:1.25}
+body:not(.focus) #nowh.g {color:#7dffc9}
+body:not(.focus) #nowh.y {color:#ffdc9c}
+body:not(.focus) #nowh.r {color:#ffac98}
+body:not(.focus) .studio .needle {height:15px;margin:15px 0 4px;width:min(94%,340px);background:repeating-linear-gradient(90deg,#d9e3f596 0 1px,transparent 1px 2.5%);border-radius:0;border-right:1px solid #d9e3f596}
+body:not(.focus) .studio .needle::after {content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:#ffd689}
+body:not(.focus) .studio .needle b {border-radius:3px;background:#60d7b64f}
+body:not(.focus) .studio .needle i {z-index:1;box-shadow:0 0 0 1px #fff;height:25px}
+.ticks {display:flex;justify-content:space-between;color:#d5dded;font-size:11px;width:min(100%,368px);font-variant-numeric:tabular-nums}
+.ticks span {width:28px;text-align:center}
+.ticks span:nth-child(3) {color:#ffdc9c}
+body:not(.focus) .studio .lvl {width:min(94%,340px);margin-top:5px;background:transparent}
+body:not(.focus) .studio .lvl i {background:#ffe0a2}
+body:not(.focus) .studio :is(.lad,.hand) {border-color:#ffffff30;background:#13223ba8;height:182px;margin-top:24px}
+body:not(.focus) .studio .lad {margin-left:18%}
+body:not(.focus) #exctl {justify-content:center;align-items:center;gap:12px;margin:0;padding:4px 12px 24px}
+body:not(.focus) #exctl button {background:#ffffff18;color:#fffdfa;border:1px solid #ffffff73;min-height:50px;padding:8px 26px;min-width:126px;border-radius:14px}
+body:not(.focus) #exctl .pri {background:#c64c40;border-color:#dc6051;box-shadow:0 4px 12px #0e162a38}
+body:not(.focus) #exctl button:hover {background:#ffffff31}
+body:not(.focus) #exctl button.pri:hover {background:#dc594b}
+body:not(.focus) #exctl #exfs {position:absolute;top:12px;right:14px;min-height:34px;min-width:34px;border-radius:10px;padding:6px;border-color:#ffffff30}
+#listen .icon {width:15px}
+body:not(.focus) .studio .tg {height:60px;background:var(--card);border:1px solid var(--line);border-top:none;border-radius:0 0 20px 20px;align-items:center;justify-content:space-between;margin:0;padding:0 18px;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.tg button,.tg .filebtn,#names {flex:none;gap:8px;min-height:42px;padding:0 2px;background:none;border:none;color:var(--mut);font-weight:700;font-size:13px}
+.tg button.on,#names.on {color:var(--ink)}
+.tg button:before,#names:after {content:"";display:inline-block;width:29px;height:17px;border-radius:16px;background:radial-gradient(circle at 8.5px 50%,white 5.5px,transparent 6.5px) #9399a4}
+.tg button.on:before,#names.on:after {background:radial-gradient(circle at 20.5px 50%,white 5.5px,transparent 6.5px) var(--ok)}
+.tg .filebtn {margin:0;color:var(--red)}
+.tg .filebtn .icon {width:17px}
+.tg button:focus-visible,.tg .filebtn:focus-within {outline-offset:-1px}
+.section-title,.chart-title {justify-content:space-between;gap:10px;padding:14px 20px 0;margin-top:20px;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0}
+h2[data-icon],.panel h2 {margin:0;gap:9px;font-size:18px;font-weight:800}
+h2 .icon {color:var(--red)}
+#sheet {margin:0}
+body:not(.focus) #sheet {border:1px solid var(--line);border-width:0 1px;border-radius:0;padding:0 16px 14px;align-items:flex-end;justify-content:center}
+.sg:hover {background:var(--tint)}
+#exinfo,.chart-title+.fig+.hint {background:var(--card);border:1px solid var(--line);border-radius:0 0 16px 16px;margin:0;padding:12px 20px;font-size:13px}
+.chart-title {padding-bottom:14px}
+.chart-title span {font-size:12px;color:var(--mut)}
+.chart-title span:first-of-type {margin-left:auto}
+.chart-title i {display:inline-block;vertical-align:middle;width:14px;height:7px;margin-right:6px;border-radius:2px;background:var(--gold);opacity:.7}
+.chart-title span:last-of-type i {background:var(--ok);height:3px;opacity:1}
+body:not(.focus) #t-ex>.fig {border-inline:1px solid var(--line);border-radius:0}
+body:not(.focus) #roll {width:calc(100% - 32px);left:16px}
+#t-ex>h2[data-icon] {margin-top:24px}
+.scroll {margin:10px 0}
+
+
+/* Level, week, and daily practice */
+.panel,.drill,.reward,.ref .it,.guide,.card {border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);background:var(--card)}
+.rail,#game {display:grid;gap:18px}
+.panel {padding:20px}
+.profile {background:linear-gradient(125deg,#d59a3121,transparent 58%),var(--card)}
+.rank,.points,.panel h2,.quest-head,.task,.bonus {display:flex;align-items:center}
+.rank {gap:12px}
+.medal {width:68px;height:66px;color:#c18938;flex:none}
+.rank h2 {font:700 23px/1.2 var(--serif)}
+.rank small {letter-spacing:1px;font-size:11px}
+.points,.quest-head {justify-content:space-between}
+.points {font-size:13px;color:var(--mut);margin:14px 0 6px}
+.points b {color:var(--ink);font-weight:800}
+.points:last-child {margin:12px 0 0}
+.points .icon,.bonus .icon {width:16px;height:16px;color:#e3a033;vertical-align:-2px}
+.xp {display:block;height:8px;overflow:hidden;border-radius:8px;background:var(--line)}
+.xp i {display:block;height:100%;background:#dfa349;transform-origin:left}
+.week {display:flex;justify-content:space-between;margin-top:18px;border-block:1px solid var(--line);padding:14px 0}
+.week span {font-weight:700;font-size:11px;color:var(--mut);display:grid;justify-items:center;gap:6px}
+.week i {height:25px;width:25px;background:var(--bg);border-radius:50%;border:1px dashed color-mix(in srgb,var(--mut) 40%,transparent);display:grid;place-items:center}
+.week .today {color:var(--red)}
+.week .today i {border:1.5px solid var(--red);background:var(--tint)}
+.week .done i {background:var(--ok);color:var(--card);border:none}
+.week .icon {width:16px}
+.quest-head strong {font-size:13px;background:var(--tint);color:var(--red);padding:3px 10px;border-radius:20px}
+.panel p {font-size:14px;line-height:1.55;color:var(--mut);margin:10px 0 0}
+.quests p {font-size:13px;margin:6px 0 10px}
+.task {width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;gap:12px;padding:13px 0;font-size:14px;background:none}
+.task i {display:grid;place-items:center;border-radius:50%;width:38px;height:38px;color:var(--red);background:var(--tint);flex:none}
+.task-ear i {color:light-dark(#5c5498,#c0afff);background:light-dark(#eeebf9,#39314c)}
+.task-lad i {color:light-dark(#2d706c,#8ad6cb);background:light-dark(#e2f2ef,#284041)}
+.task span {flex:1}
+.task small {display:block;color:var(--mut);font-weight:600;margin-top:2px;font-size:12px}
+.task>.icon {width:16px;color:var(--mut)}
+.task.hit i {color:var(--card);background:var(--ok)}
+.bonus {justify-content:center;gap:7px;margin-top:16px;font-size:13px;padding:10px 4px;color:light-dark(#885812,#ffd589);background:light-dark(#fff3dc,#493929);border-radius:10px}
+.tip {background:light-dark(#f5eee1,#2c2a2a);border-color:light-dark(#e8decb,#514233)}
+.tip .icon {color:var(--gold)}
+body:not([data-tab="ex"]) .tip {display:none}
+
+/* Practice modes and rewards */
+.drills {grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr));gap:14px}
+.drill {padding:18px;display:flex;flex-direction:column;align-items:start}
+.drill p {margin:7px 0 15px}
+.drill button {margin-top:auto}
+body:not(.focus) .split {grid-template-columns:minmax(0,1fr) 130px}
+.split .lad,.now,.hand {border:1px solid var(--line)}
+body:not(.focus) .studio .now {border:0}
+.now .h,.now .o,.card .v {white-space:normal;height:auto;line-height:1.25;overflow-wrap:anywhere}
+.now .o {font-weight:600}
+#earbox .now {text-align:center;min-height:210px}
+#earh {font-size:18px}
+#combo {min-height:28px;color:var(--gold);font-weight:800;text-align:center}
+#rounds {display:flex;gap:5px;margin:18px auto 10px}
+#rounds i {flex:1;height:9px;border-radius:8px;background:var(--line)}
+#rounds .miss {background:var(--red)}
+#rounds .hit {background:var(--ok)}
+.reward {flex-wrap:wrap;border-left:4px solid var(--gold);background:linear-gradient(130deg,#d4932333,transparent 75%),var(--card)}
+.reward>div:last-child {flex:1 1 190px}
+@media (prefers-reduced-motion:no-preference) {
+  .reward .stars,.task.hit i {animation:earn .5s ease-out}
+  @keyframes earn {0% {transform:scale(.7)} 60% {transform:scale(1.13)}}
+}
+#t-tap .stage {grid-template-columns:30% 1fr}
+#t-signs p,#t-signs li,.guide {line-height:1.72}
+#t-set .row {gap:16px}
+@media(max-width:1180px){
+  #tabs [data-t=set] span {display:none}
+  #tabs {gap:4px;justify-content:space-between}
+  body:not(.focus) .sg .nm {font-size:23px}
+  .setup {gap:8px}
+  .setup select {font-size:13px;padding:6px}
+  .tg button,.tg .filebtn {font-size:12px;gap:5px}
+  body:not(.focus) .studio .tg {padding:0 12px}
+  .panel {padding:17px}
+}
+@media(max-width:1050px){
+  .mast {gap:14px}
+  #tabs button {font-size:13px;gap:5px;padding-inline:4px}
+  .setup {grid-template-columns:1.1fr .85fr 1.2fr 1fr}
+  .stepper button {width:29px}
+  .setup select,.setup input {font-size:13px}
+  body:not(.focus) .wrap {grid-template-columns:minmax(0,1fr) 260px}
+  .panel {padding:14px}
+  .task {gap:8px}
+  .panel h2 {font-size:17px}
+  body:not(.focus) .studio .tg {gap:8px}
+}
+@media(max-width:960px){
+  .mast {display:grid;grid-template-columns:1fr auto;padding-top:12px;gap:4px}
+  .mast h1 {font-size:25px}
+  .mast img {width:30px;height:35px}
+  #streak {grid-column:2;grid-row:1}
+  #tabs {grid-column:1/-1;justify-content:start;gap:16px}
+  #tabs button {min-height:50px;font-size:14px;gap:7px;flex-shrink:0}
+  body:not(.focus) .wrap {display:flex;flex-direction:column;align-items:stretch;padding-top:20px;gap:18px}
+  .rail {order:2}
+  #game {grid-template-columns:1fr 1fr;align-items:start}
+  #game,.rail {gap:14px}
+  .panel {padding:18px}
+  .setup select,.setup input {font-size:14px}
+  body:not(.focus) .studio .tg {padding-inline:16px}
+  .tg button,.tg .filebtn {font-size:13px}
+  body:not(.focus) #t-ex:not(.performing) .stage {grid-template-columns:15% 1fr 15%}
+}
+@media(max-width:700px){
+  .wrap,.mast {width:calc(100% - 28px)}
+  .mast {gap:6px}
+  .mast {grid-template-columns:repeat(6,1fr);gap:8px 0;position:relative}
+  .mast h1 {grid-column:1/4;grid-row:1;font-size:clamp(21px,6.4vw,25px)}
+  #streak {grid-column:4/7;justify-self:end;margin-right:44px}
+  #tabs {display:contents}
+  #tabs button {flex-direction:column;gap:4px;padding:4px 0 7px;font-size:clamp(10px,2.7vw,12px);min-height:56px;grid-row:2}
+  #tabs .short {display:inline}
+  #tabs .long {display:none}
+  #tabs [data-t=set] {position:absolute;grid-row:auto;top:11px;right:0;min-height:40px;width:40px;padding:0;border-bottom:0}
+  #tabs [data-t=set].act {background:var(--tint);border-radius:50%}
+  .switch-ex {gap:4px}
+  .switch-ex button {width:34px;min-height:36px}
+  #extitle,.page-title {font-size:24px;letter-spacing:-.4px}
+  .picker {gap:4px}
+  #exnum {font-size:11px}
+  .setup {grid-template-columns:1.1fr 1fr;margin:14px 0;gap:8px 10px}
+  .setup label {margin-bottom:3px}
+  .setup select {padding:4px 6px;font-size:14px}
+  .setup input {font-size:16px}
+  .stepper button {width:40px}
+  body:not(.focus) .studio {background-size:100% calc(100% - 90px)}
+  body:not(.focus) .studio .stage {grid-template-columns:18% 1fr 19%;padding:14px 8px 2px}
+  body:not(.focus) .studio .now {height:180px}
+  body:not(.focus) #nown {font-size:66px}
+  body:not(.focus) #nowh {font-size:14px}
+  body:not(.focus) #t-ex:not(.performing) #nowt {font-size:11px;gap:7px}
+  body:not(.focus) #t-ex:not(.performing) #nowt::before,body:not(.focus) #t-ex:not(.performing) #nowt::after {width:16px}
+  body:not(.focus) #exctl {gap:8px;padding:6px 10px 18px}
+  body:not(.focus) #exctl button {min-width:0;min-height:46px;flex:0 1 auto;padding:6px 22px}
+  body:not(.focus) #exctl #exfs {top:8px;right:9px}
+  body:not(.focus) .studio .lad {margin-left:0}
+  body:not(.focus) .studio .tg {height:90px;padding:4px 10px;display:grid;grid-template-columns:repeat(3,auto);gap:0 5px}
+  .tg button,.tg .filebtn {gap:7px;font-size:13px;justify-content:start}
+  .tg button:before {flex:none}
+  .tg .filebtn {grid-column:3;grid-row:1/3;justify-content:center;flex-direction:column;gap:0;min-height:72px;font-size:11px}
+  .tg .filebtn span {white-space:normal;text-align:center;line-height:1.2}
+  .tg .filebtn .icon {width:21px;height:24px;margin-bottom:4px}
+  body:not(.focus) .studio .tg {grid-template-columns:1.2fr 1.12fr .7fr}
+  .ticks {width:100%;font-size:10px}
+  body:not(.focus) .studio .needle {width:calc(100% - 28px)}
+  .picker {line-height:1}
+  #game {grid-template-columns:1fr}
+  body:not(.focus) .split {grid-template-columns:minmax(0,1fr) 82px;gap:8px}
+  .drill {padding:13px}
+  .section-title,.chart-title {padding:10px 12px 0;margin-top:14px}
+  .chart-title {padding-bottom:10px}
+  .section-title h2,.chart-title h2 {font-size:16px}
+  body:not(.focus) #sheet {padding:0 8px 12px}
+  #exinfo,.chart-title+.fig+.hint {font-size:12px;padding:10px 12px}
+  .card .v {font-size:23px}
+  body.focus .now .h {font-size:16px;line-height:1.15}
+  body.focus #t-ex .stage {gap:4px}
+  body.focus .now {padding:8px}
+}
+@media(max-width:400px) {
+  .tg button,.tg .filebtn {font-size:11.5px}
+  .tg button:before {width:24px;height:15px;background:radial-gradient(circle at 7.5px 50%,white 5px,transparent 6px) #9399a4}
+  .tg button.on:before {background:radial-gradient(circle at 16.5px 50%,white 5px,transparent 6px) var(--ok)}
+  body:not(.focus) .studio .tg {padding:4px 7px;grid-template-columns:1.13fr 1.1fr .58fr;gap:0 3px}
+  .studio .tg button {gap:3px;font-size:11.5px}
+  .tg .filebtn {font-size:10px}
+  #tabs button {font-size:9.5px}
+  .chart-title span {font-size:10px}
+  .chart-title h2 {font-size:14px}
+  #extitle {font-size:22px}
+  .switch-ex {gap:3px}
+}
+
+.reference {position:relative}
+#first-tone,#warmup {position:absolute;background:#ffffff10;color:#fff4d8;border:1px solid #ffffff36;min-height:34px;border-radius:10px;padding:5px 9px;font-size:12px}
+#first-tone {left:calc(100% + 9px);top:calc(50% - 14px);border:0;background:none;color:#ffd999;min-width:36px}
+#warmup {top:12px;left:14px;z-index:1}
+#warmup[aria-pressed=true] .icon {color:#81ecc0}
+#warmup:hover,#first-tone:hover {background:#ffffff30}
+#t-ex.performing :is(#first-tone,#warmup),body.focus :is(#first-tone,#warmup) {display:none}
+@media(max-width:700px) {
+  #warmup[aria-pressed=true] {border-color:#81ecc0}
+  #first-tone {left:100%;padding:4px}
+  body:not(.focus) #nowt {letter-spacing:.5px!important;font-size:11px}
+  body:not(.focus) #t-ex:not(.performing) #nowt::before,body:not(.focus) #t-ex:not(.performing) #nowt::after {display:none}
+  body:not(.focus) .studio .tg {padding-inline:7px}
+}
+
+
+.live-plot {display:none;position:relative;width:min(100%,360px);height:72px;margin-top:8px;border:1px solid #ffffff20;background:#0b152d85;border-radius:10px;overflow:hidden}
+.live-plot canvas {width:100%;height:100%;position:absolute;inset:0}
+.live-plot div {display:flex;position:absolute;left:8px;top:3px;gap:12px;font-size:10px;color:#ffe098;font-weight:700}
+.live-plot span:before {content:"";display:inline-block;width:10px;height:2px;background:currentColor;vertical-align:middle;margin-right:4px}
+.live-plot span+span {color:#81ecc0}
+body:not(.focus) :is(.warming,.tracing) .live-plot {display:block}
+body:not(.focus) :is(.warming,.tracing) .studio .now {height:268px}
+body:not(.focus) :is(.warming,.tracing) #nown {font-size:72px}
+body:not(.focus) :is(.warming,.tracing) .studio .needle {margin-top:8px}
+body:not(.focus) .tracing .studio :is(.hand,.lad) {height:215px}
+@media(max-width:700px) {
+  body:not(.focus) :is(.warming,.tracing) .studio .now {height:242px}
+  body:not(.focus) :is(.warming,.tracing) #nown {font-size:54px}
+  .live-plot {height:64px}
+}
+
+
+.suggested {outline:3px solid var(--gold);outline-offset:3px}
+.next-action {margin:4px 0 12px;color:var(--red)}
+#earbtns .correct-answer {background:#207459;border-color:#207459;opacity:1}
+#earbtns .wrong-answer {background:#fff0eb;color:#972e26;opacity:1}
+#earbtns .correct-answer::before {content:"✓"}
+#earbtns .wrong-answer::before {content:"✕"}
+
+
+.sg:focus-visible {outline:2px solid var(--gold);outline-offset:-2px}
+
+body:not(.focus) #exctl #warmup {min-height:36px;min-width:36px;padding:6px 10px;border-radius:10px}
+body:not(.focus) #exctl #warmup[aria-pressed=true] {border-color:#81ecc0}
+body.focus .wrap {width:100%}
+body.focus #t-ex .stage {grid-template-columns:16% minmax(0,1fr) 43%;gap:6px}
+body.focus #t-ex .now {text-align:center;align-items:stretch}
+body.focus #t-ex .now .n {font:700 clamp(42px,min(13vw,7.5dvh),74px)/1.1 var(--serif)}
+body.focus #t-ex .lad {border:1px solid var(--line);overflow:hidden}
+body.focus #t-ex.stepping .stage {grid-template-columns:42% minmax(0,1fr)}
+body.focus #t-ex.stepping .hand {display:none}
+body.focus #t-ex .now :is(.t,.h) {min-height:0;overflow-wrap:anywhere;line-height:1.2}
+@media (max-width:700px), (max-height:500px) {
+  body.focus #t-ex .stage {gap:4px}
+  body.focus #t-ex .now {padding:6px}
+  body.focus #t-ex .now .t {font-size:12px}
+  body.focus #t-ex #msg {padding:8px 10px;font-size:13px;line-height:1.28}
+  body.focus #t-ex .now .h {font-size:14px;min-height:1.2em}
+  body.focus #t-ex .needle {margin:8px 0 4px}
+  body.focus .ctl.main button {min-width:0;font-size:clamp(13px,3.8vw,16px)}
+  body.focus .ctl.main button:not(.pri) {opacity:1}
+}
+@media(max-width:700px) {
+  /* Put the less frequent sound settings below the player on phones. */
+  body:not(.focus) #t-ex {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:8px}
+  body:not(.focus) #t-ex>* {grid-column:1/-1;min-width:0}
+  .setup {display:contents}
+  .setup>div {min-width:0;margin:10px 0 12px}
+  .setup>div:nth-child(n+3) {margin:12px 0 0}
+  body:not(.focus) .studio {grid-row:3}
+  .switch-ex button {width:41px;min-height:42px}
+  body:not(.focus) #exctl {gap:6px;padding:4px 8px 16px}
+  body:not(.focus) #exctl button {padding:6px 10px;flex:auto;gap:4px}
+  body:not(.focus) #exctl #warmup {position:static;min-height:46px;font-size:13px;border-radius:14px;padding:6px}
+  body:not(.focus) #exctl #exfs {min-height:40px;width:40px}
+  body:not(.focus) #exctl #resume:not(.hide) {order:4;flex-basis:100%}
+  #first-tone {min-height:44px;min-width:42px;top:calc(50% - 22px)}
+  .stepper button {width:42px}
+  body:not(.focus) #t-ex.warming .stage {grid-template-columns:4% 1fr 4%}
+  body:not(.focus) .warming .live-plot {width:100%}
+  body:not(.focus) .warming .now {padding-top:8px}
+  body:not(.focus) .warming .studio .needle {width:80%}
+  .tg button {min-height:40px}
+  .filebtn {overflow:hidden}
+  .filebtn input[type=file] {left:0;top:0;padding:0;border:0}
+  #tabs button {font-size:clamp(10px,2.85vw,12px)}
+  #tabs [data-t=set] {min-height:44px;width:42px}
+}
+@media(max-width:365px) {
+  #extitle {font-size:20px}
+  .ex-title {position:relative}
+  .switch-ex {position:absolute;gap:4px;right:0;top:-7px}
+  #exnum {height:29px;display:flex;align-items:center}
+  body:not(.focus) .wrap {padding-top:12px}
+  body:not(.focus) #t-ex:not(.performing,.warming) .stage {grid-template-columns:9% 1fr 9%}
+  body:not(.focus) #t-ex:not(.performing,.warming) .studio .now {height:150px}
+  body:not(.focus) #t-ex:not(.performing,.warming) #nown {font-size:54px}
+  .mast {padding-top:6px;row-gap:2px;grid-template-columns:1fr 1.15fr repeat(4,1fr)}
+  body:not(.focus) .studio .stage {padding-top:8px}
+  .setup select {padding:3px;font-size:12px}
+  .stepper button {width:36px}
+  body:not(.focus) #exctl button {font-size:14px;padding:5px 6px}
+  body:not(.focus) #exctl #warmup {font-size:12px}
+  body:not(.focus) #exctl #warmup[aria-pressed=true] {max-width:110px}
+}
+@media(max-height:640px) {
+  body.focus #t-ex .now .n {font-size:38px}
+  body.focus #t-ex .now .t {font-size:11px}
+  body.focus #t-ex .now .h {font-size:12px}
+  body.focus #t-ex .now .lvl {display:none}
+}
+@media (pointer:coarse) {
+  button,.filebtn,.sg {touch-action:manipulation}
+  input:not([type=checkbox]),textarea {font-size:16px}
+}
+
+/* Leave space for the next line of neumes on shorter phones. */
+@media(max-height:740px) and (max-width:900px) {
+  body.focus #t-ex #sheet {padding:4px 8px;align-content:flex-start}
+  body.focus #t-ex #sheet .nm {font-size:27px;height:48px;line-height:48px}
+  body.focus #t-ex #sheet .bar {height:18px;margin-bottom:37px}
+  body.focus #t-ex #sheet .sg .nn {font-size:13px;height:15px;line-height:15px}
+}

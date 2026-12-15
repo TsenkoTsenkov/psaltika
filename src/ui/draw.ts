@@ -1,6 +1,12 @@
 /** Canvas drawings: the conducting hand and the ladder of the scale. */
 import { degCents, degName, nearestDeg, type Steps } from "../core/scale";
 import { COL, fit, FONT } from "./dom";
+import { drawHistory } from "./trace";
+
+const NIGHT: Record<string, string> = {
+  ink: "#fff9ed", mut: "#d5ddea", line: "#617494", bg: "#13223b", gold: "#f3c470",
+  ok: "#71ebc1", red: "#fc8174", warn: "#ffd584",
+};
 
 type Pt = [number, number];
 
@@ -34,13 +40,14 @@ export function handPos(L: number, b: number): Pt {
 }
 
 export function drawHand(cv: HTMLCanvasElement, L: number, b: number | null, show: boolean, label?: string): void {
+  const palette = cv.closest(".studio") && !document.body.classList.contains("focus") ? NIGHT : COL;
   const [g, w, h] = fit(cv);
   g.clearRect(0, 0, w, h);
   const p = beatPts(L);
   const X = (x: number) => 12 + x * (w - 24);
   const Y = (y: number) => 12 + y * (h - 24);
   g.lineWidth = 2;
-  g.strokeStyle = COL.line;
+  g.strokeStyle = palette.line;
   g.setLineDash([4, 5]);
   g.beginPath();
   p.forEach((q, i) => (i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))));
@@ -57,14 +64,14 @@ export function drawHand(cv: HTMLCanvasElement, L: number, b: number | null, sho
     const pulse = on ? Math.max(0, 1 - u * 2.5) : 0;
     g.beginPath();
     g.arc(X(q[0]), Y(q[1]), 13 + pulse * 6, 0, 7);
-    g.fillStyle = on ? (i === 0 ? COL.gold : COL.red) : COL.bg;
+    g.fillStyle = on ? (i === 0 ? palette.gold : palette.red) : palette.bg;
     g.globalAlpha = on ? 0.35 + 0.65 * (1 - Math.min(1, u * 1.5)) : 1;
     g.fill();
     g.globalAlpha = 1;
-    g.strokeStyle = i === 0 ? COL.gold : COL.mut;
+    g.strokeStyle = i === 0 ? palette.gold : palette.mut;
     g.lineWidth = i === 0 ? 2.5 : 1.5;
     g.stroke();
-    g.fillStyle = COL.ink;
+    g.fillStyle = palette.ink;
     g.fillText(String(i + 1), X(q[0]), Y(q[1]) + 1);
   });
   if (b != null && show) {
@@ -73,21 +80,21 @@ export function drawHand(cv: HTMLCanvasElement, L: number, b: number | null, sho
       const [tx, ty] = handPos(L, b - i * 0.035);
       g.beginPath();
       g.arc(X(tx), Y(ty), 7 - i, 0, 7);
-      g.fillStyle = COL.red;
+      g.fillStyle = palette.red;
       g.globalAlpha = 0.1;
       g.fill();
     }
     g.globalAlpha = 1;
     g.beginPath();
     g.arc(X(x), Y(y), 9, 0, 7);
-    g.fillStyle = COL.red;
+    g.fillStyle = palette.red;
     g.fill();
-    g.strokeStyle = COL.bg;
+    g.strokeStyle = palette.bg;
     g.lineWidth = 2;
     g.stroke();
   }
   if (label) {
-    g.fillStyle = COL.mut;
+    g.fillStyle = palette.mut;
     g.font = "600 12px " + FONT;
     g.fillText(label, w / 2, h / 2);
   }
@@ -120,6 +127,8 @@ export interface LadderView {
   target?: number | null;
   /** The voice, cents above Ни. */
   voice?: number | null;
+  /** Target on the input timeline, when microphone latency matters. */
+  voiceTarget?: number;
 }
 
 /**
@@ -128,6 +137,7 @@ export interface LadderView {
  * means the singer is in another octave.
  */
 export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
+  const palette = cv.closest(".studio") && !document.body.classList.contains("focus") ? NIGHT : COL;
   const [g, W, H] = fit(cv);
   g.clearRect(0, 0, W, H);
   if (W < 20 || H < 40) return;
@@ -135,10 +145,11 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
   const cLo = degCents(v.lo, v.steps) - 70;
   const cHi = degCents(v.hi, v.steps) + 70;
   const Y = (c: number) => H - 8 - ((c - cLo) / (cHi - cLo)) * (H - 16);
-  const xl = narrow ? 30 : 46;
+  const history = cv.id === "exlad" && document.body.classList.contains("focus") && !!cv.closest(".tracing");
+  const xl = narrow ? 30 : W < 180 ? 35 : 46;
   const xr = W - 6;
   // base octave
-  g.fillStyle = COL.gold;
+  g.fillStyle = palette.gold;
   g.globalAlpha = 0.12;
   const y0 = Math.min(H, Y(0));
   const y1 = Math.max(0, Y(1200));
@@ -147,7 +158,7 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
   if (v.target != null) {
     const yt = Y(degCents(v.target, v.steps));
     const hb = Math.max(4, (v.tol / (cHi - cLo)) * (H - 16));
-    g.fillStyle = COL.ok;
+    g.fillStyle = palette.ok;
     g.globalAlpha = 0.32;
     g.beginPath();
     g.roundRect(xl - 2, yt - hb, xr - xl + 4, hb * 2, 4);
@@ -162,7 +173,7 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
     const y = Y(degCents(d, v.steps));
     const base = ((d % 7) + 7) % 7 === 0;
     const isT = v.target === d;
-    g.strokeStyle = base ? COL.gold : COL.line;
+    g.strokeStyle = base ? palette.gold : palette.line;
     g.lineWidth = base ? 2 : 1;
     g.beginPath();
     g.moveTo(xl, y);
@@ -173,19 +184,28 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
   const show = placeLabels(rungs, fs + 1);
   rungs.forEach((r, i) => {
     if (!show[i]) return;
-    g.fillStyle = r.pri === 2 ? COL.ink : COL.mut;
+    g.fillStyle = r.pri === 2 ? palette.ink : palette.mut;
     g.font = (r.pri ? "800 " : "600 ") + fs + "px " + FONT;
     g.fillText(degName(r.d), 3, r.y);
   });
+  if (history) {
+    g.save();
+    g.beginPath();
+    g.rect(xl - 2, 0, W - xl, H);
+    g.clip();
+    drawHistory(g, xl, xr - 6, Y, 6, palette);
+    g.restore();
+  }
   if (v.voice != null) {
     const out = v.voice > cHi ? 1 : v.voice < cLo ? -1 : 0;
     const y = out > 0 ? 12 : out < 0 ? H - 12 : Y(v.voice);
-    const x = (xl + xr) / 2;
+    const x = history ? xr - 6 : (xl + xr) / 2;
     // against the note asked for, or (free singing) against the nearest rung
-    const e = Math.abs(v.target != null ? v.voice - degCents(v.target, v.steps) : nearestDeg(v.voice, v.steps).err);
-    const colr = e <= v.tol ? COL.ok : e <= 2 * v.tol ? COL.warn : COL.red;
+    const expected = v.voiceTarget ?? v.target;
+    const e = Math.abs(expected != null ? v.voice - degCents(expected, v.steps) : nearestDeg(v.voice, v.steps).err);
+    const colr = e <= v.tol ? palette.ok : e <= 2 * v.tol ? palette.warn : palette.red;
     if (out) {
-      g.fillStyle = COL.red;
+      g.fillStyle = palette.red;
       g.font = "800 16px " + FONT;
       g.textAlign = "center";
       g.fillText(out > 0 ? "▲" : "▼", x, y);
@@ -193,14 +213,14 @@ export function drawLadder(cv: HTMLCanvasElement, v: LadderView): void {
       g.strokeStyle = colr;
       g.lineWidth = 2;
       g.beginPath();
-      g.moveTo(xl, y);
+      g.moveTo(history ? x - 8 : xl, y);
       g.lineTo(xr, y);
       g.stroke();
       g.beginPath();
-      g.arc(x, y, narrow ? 6 : 8, 0, 7);
+      g.arc(x, y, narrow || history ? 6 : 8, 0, 7);
       g.fillStyle = colr;
       g.fill();
-      g.strokeStyle = COL.bg;
+      g.strokeStyle = palette.bg;
       g.lineWidth = 2;
       g.stroke();
     }

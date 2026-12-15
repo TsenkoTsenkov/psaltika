@@ -29,6 +29,28 @@ describe("pitch tracker behaviour", () => {
     expect(fr.filter((f) => f.hz > 0).length / fr.length).toBeLessThan(0.01);
   });
 
+  it.each([16000, 44100, 48000])("hears a soft note already in progress at %i Hz", (sr) => {
+    const { x } = synthVoice([{ hz: 138.59, dur: 1.5 }], { sr, level: 0.006, noiseDb: -25 });
+    const frames = trackBuffer(x.slice(Math.round(sr / 4)), sr).filter(f => f.t > 0.08 && f.t < 1.1);
+    expect(frames.filter(f => Math.abs(f.hz - 138.59) < 1).length).toBeGreaterThan(0.98 * frames.length);
+  });
+
+  it.each([50, 60])("removes %i Hz mains without losing a voice on the second harmonic", (hz) => {
+    const sr = 48000;
+    const { x, f0 } = synthVoice([
+      { hz: 0, dur: 0.6 }, { hz: 2 * hz, dur: 1 }, { hz: 138.59, dur: 1 }, { hz: 0, dur: 0.4 }
+    ], { sr, level: 0.05 });
+    for (let i = 0; i < x.length; i++) {
+      const t = (2 * Math.PI * hz * i) / sr;
+      x[i] += 0.02 * Math.sin(t) + 0.01 * Math.sin(2 * t + 1);
+    }
+    const stats = evaluate(trackBuffer(x, sr, { fmin: 45 }), f0, sr);
+    expect(stats.falseAlarm).toBe(0);
+    expect(stats.miss).toBeLessThan(1);
+    expect(stats.gross).toBe(0);
+    expect(stats.p95).toBeLessThan(3);
+  });
+
   it("the live estimate reaches a new note within 70 ms and timestamps are true", () => {
     const sr = 48000;
     const { x } = synthVoice([{ hz: 0, dur: 0.5 }, { hz: 150, dur: 0.6 }, { hz: 0, dur: 0.3 }], { sr, noiseDb: -35 });

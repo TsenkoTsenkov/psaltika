@@ -115,6 +115,8 @@ export const CASES: { name: string; ni: number; opts: VoiceOpts; range?: boolean
   { name: "тенор, Ни=185 Hz, шум −20 dB", ni: 185, opts: { noiseDb: -20 } },
   { name: "женски, Ни=262 Hz, шум −20 dB", ni: 262, opts: { noiseDb: -20 } },
   { name: "висок женски, Ни=330 Hz", ni: 330, opts: { noiseDb: -25 } },
+  { name: "тих глас, пик 0.003", ni: 138.6, opts: { level: 0.003, noiseDb: -25 } },
+  { name: "силен брум 50 + 100 Hz", ni: 138.6, opts: { level: 0.1, hum: 0.025 } },
   // the traps
   { name: "срички (съгласни в началото)", ni: 138.6, opts: { noiseDb: -25, syllables: true } },
   { name: "силен втори хармоник (F1 = 2·f0)", ni: 138.6, opts: { noiseDb: -25, f1Track: 2 } },

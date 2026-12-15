@@ -131,7 +131,25 @@ export function scoreThreshold(cents: number): Score {
 
 /* ---------- progress ---------- */
 
+export const MISSIONS = ["ear", "lad", "ex"] as const;
+export type Mission = typeof MISSIONS[number];
+export const DAY_BONUS = 50;
+
+export interface Feats {
+  sessions: number;
+  missions: number;
+  perfect: number;
+  improved: number;
+  combo: number;
+  answers: number;
+  landings: number;
+  longest: number;
+}
+
 export interface Progress {
+  feats?: Feats;
+  avatar?: string;
+  daily?: { day: string; done: Mission[] };
   /** Best points per exercise or drill id. */
   best: Record<string, number>;
   /** All points ever earned. */
@@ -158,6 +176,18 @@ export function streak(days: string[], today: Date): number {
   return n;
 }
 
+// A streak from an earlier version still counts even after a day off.
+export function longestStreak(days: string[]): number {
+  let prev = -Infinity, run = 0, longest = 0;
+  for (const day of [...new Set(days)].sort()) {
+    const n = Date.parse(day) / 86400000;
+    run = n === prev + 1 ? run + 1 : 1;
+    prev = n;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+}
+
 export interface Award {
   score: Score;
   /** Previous best, or null for a first run. */
@@ -166,22 +196,41 @@ export interface Award {
   /** Points added to the total. */
   gained: number;
   levelUp: boolean;
+  bonus: number;
 }
 
 /**
  * Add a finished run. The total grows by the points of the run; a better result than ever
  * on this exercise earns a bonus of the improvement, so going back to old exercises pays.
  */
-export function addRun(p: Progress, id: string, s: Score, now: Date): Award {
+export type RunDetails = Partial<Pick<Feats, "combo" | "answers" | "landings">>;
+
+export function addRun(p: Progress, id: string, s: Score, now: Date, details: RunDetails = {}): Award {
   const prev = p.best[id] ?? null;
   const record = prev == null ? s.points > 0 : s.points > prev;
-  const gained = s.points + (prev != null && record ? s.points - prev : 0);
+  const k = dayKey(now);
+  if (p.daily?.day !== k) p.daily = { day: k, done: [] };
+  const task = MISSIONS.find(m => id.startsWith(m + ":"));
+  let bonus = 0;
+  if (task && s.stars && !p.daily.done.includes(task)) {
+    p.daily.done.push(task);
+    if (p.daily.done.length === MISSIONS.length) bonus = DAY_BONUS;
+  }
+  const gained = s.points + (prev != null && record ? s.points - prev : 0) + bonus;
   const before = level(p.total).n;
   p.total += gained;
   if (record) p.best[id] = s.points;
-  const k = dayKey(now);
+  const f = p.feats ??= { sessions: 0, missions: 0, perfect: 0, improved: 0, combo: 0, answers: 0, landings: 0, longest: longestStreak(p.days) };
   if (p.days[0] !== k) p.days = [k, ...p.days.filter((x) => x !== k)].slice(0, 60);
-  return { score: s, prev, record, gained, levelUp: level(p.total).n > before };
+  f.sessions++;
+  if (bonus) f.missions++;
+  if (s.points === 100) f.perfect++;
+  if (prev != null && record) f.improved++;
+  f.combo = Math.max(f.combo, details.combo ?? 0);
+  f.answers += details.answers ?? 0;
+  f.landings += details.landings ?? 0;
+  f.longest = Math.max(f.longest, streak(p.days, now));
+  return { score: s, prev, record, gained, bonus, levelUp: level(p.total).n > before };
 }
 
 const LEVELS = ["Начинаещ", "Слушател", "Ученик", "Певец", "Певец на клироса", "Канонарх", "Псалт", "Първи певец", "Протопсалт"];
