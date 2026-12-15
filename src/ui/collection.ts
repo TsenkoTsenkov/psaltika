@@ -35,6 +35,7 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
   enlarged.onclose = () => {
     $("miniature-art").replaceChildren();
     $("miniature-title").textContent = "";
+    $("miniature-story").textContent = "";
   };
   const category = $<HTMLSelectElement>("album-group");
   const status = $<HTMLSelectElement>("album-status");
@@ -56,15 +57,15 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
     const activity = a.id.includes(":");
     $("feature").innerHTML = `
       ${a.earned
-        ? `<button id="enlarge" class="art earned" aria-label="Разгледай образа отблизо" aria-haspopup="dialog">${portrait(a)}${icon("full")}</button>`
+        ? `<button id="enlarge" class="art earned" aria-label="Виж героя и неговата история" aria-haspopup="dialog">${portrait(a)}${icon("full")}</button>`
         : `<div class="art locked">${portrait(a)}</div>`}
       <div class="description">
         <small>${number(a)} · ${GROUPS[a.group]} · ${a.earned ? "Отключено" : "Заключено"}</small>
-        <h3>${a.dedication ? esc(a.dedication.saint) : "Скрито отличие"}</h3>
-        <div class="motif">${a.dedication ? esc(a.dedication.motif) : "Изпълни задачата, за да го разкриеш."}</div>
+        <h3>${a.hero ? esc(a.hero.name) : "Скрито отличие"}</h3>
+        <div class="motif">${a.hero ? esc(a.hero.aura) : "Изпълни задачата, за да го разкриеш."}</div>
         <p>${esc(a.objective)}</p>
         <div class="completion"><progress max="${a.goal}" value="${a.current}"></progress><b>${a.current} / ${a.goal}</b></div>
-        ${a.earned ? `<button class="pri" id="equip">${selectedNow ? "Свали отличието" : "Избери за профила"}</button>`
+        ${a.earned ? `<button class="pri" id="equip">${selectedNow ? "Махни от профила" : "Избери за профила"}</button>`
           : activity ? `<button id="practice-link">Към задачата ${icon("right")}</button>` : ""}
       </div>`;
   }
@@ -131,9 +132,10 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
   $("feature").onclick = event => {
     const b = (event.target as Element).closest("button");
     if (!selected || !b) return;
-    if (b.id === "enlarge" && selected.earned && selected.dedication) {
+    if (b.id === "enlarge" && selected.earned && selected.hero) {
       $("miniature-art").innerHTML = portrait(selected);
-      $("miniature-title").textContent = selected.dedication.saint;
+      $("miniature-title").textContent = selected.hero.name;
+      $("miniature-story").textContent = selected.hero.story;
       enlarged.showModal();
     } else if (b.id === "equip" && selected.earned) {
       p.avatar = p.avatar === selected.id ? undefined : selected.id;

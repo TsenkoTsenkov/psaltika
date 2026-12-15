@@ -46,13 +46,13 @@ Singing and ear training have separate review schedules. Missed notes are due im
 Successful recalls move the next review out by 1, 3, 7, 14 and finally 30 days. The daily
 mission links to practice for the notes that need attention.
 
-Open the trophy to explore 240 achievements dedicated to 48 Orthodox saints.
-The 48 AI-generated, Byzantine-style portraits are original illustrations for
-the application. Each appears in five ornamental frames. Tap a revealed portrait
-to see the enlarged illustration with its Bulgarian inscription. Grey seals hide
-the dedication and artwork until the goal is met. Search by number
-or task, or find unlocked dedications by name. Equip a miniature to display it on
-the practice screen. Existing local records count toward the collection.
+Open the trophy to explore 240 achievements. The collection pairs 48 original
+AI-generated portraits of animals and fantasy characters with five animated
+medallions. Each milestone in an activity reveals a different companion.
+Tap a portrait for a larger view and a short musical story in Bulgarian.
+Grey seals hide names, artwork and stories until their goals are met.
+Search by number or task, or find unlocked companions by name. Choose one
+for your profile. Existing scores and the selected achievement carry over.
 New cumulative statistics such as correct ear answers start with this version.
 
 ## How the voice is tracked

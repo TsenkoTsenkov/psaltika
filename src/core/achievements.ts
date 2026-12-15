@@ -1,4 +1,4 @@
-import { dedication, type Dedication } from "./dedications";
+import { heroFor, type Hero } from "./heroes";
 import { EXERCISES } from "./exercises";
 import { longestStreak, starsOf, type Progress } from "./game";
 
@@ -9,7 +9,7 @@ export interface Achievement {
   id: string;
   group: Group;
   name: string;
-  dedication?: Dedication;
+  hero?: Hero;
   family: number;
   tier: number;
   objective: string;
@@ -34,10 +34,10 @@ export function achievements(p: Progress): Achievement[] {
   function family(index: number, group: Group, key: string, value: number, goals: number[], title: string) {
     goals.forEach((goal, tier) => {
       // Do not leak a locked name via search, titles or accessibility labels.
-      const art = value >= goal ? dedication(index, tier) : undefined;
+      const hero = value >= goal ? heroFor(index, tier) : undefined;
       result.push({
-        id: key + "/" + goal, group, family: index, tier, dedication: art,
-        name: art ? art.saint + " · " + art.motif : "Скрито отличие",
+        id: key + "/" + goal, group, family: index, tier, hero,
+        name: hero ? hero.name + " · " + hero.aura : "Скрито отличие",
         objective: title.replace("{}", String(goal)), current: Math.min(goal, value), goal, earned: value >= goal,
       });
     });

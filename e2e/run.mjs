@@ -78,8 +78,8 @@ const scenarios = {
     })));
     await page.reload();
     await page.click("#collection");
-    check("240 dedications, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
-    check("first dedication is visible after earning it", (await text(page, "#feature")).includes("Йоан Кукузел"));
+    check("240 achievements, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
+    check("first companion is visible after earning it", (await text(page, "#feature")).includes("Лисичето Рижко"));
     await page.click("#enlarge");
     await page.waitForSelector("#miniature[open] .painting.panel-0");
     const painted = await page.locator("#miniature .painting").evaluate(async el => {
@@ -89,19 +89,21 @@ const scenarios = {
       return img.naturalWidth / 4 === img.naturalHeight / 3 && img.naturalWidth >= 1024;
     });
     check("the painted panel loads with square cells", painted);
-    check("the enlarged dedication names the saint", (await text(page, "#miniature-title")) === "Преподобни Йоан Кукузел");
+    check("the enlarged portrait names the character", (await text(page, "#miniature-title")) === "Лисичето Рижко");
+    check("the companion's story is shown on zoom", (await text(page, "#miniature-story")).includes("лютнята"));
     await page.keyboard.press("Escape");
     check("closing the enlarged portrait returns to the album", await page.locator("#album[open]").isVisible());
     await page.selectOption("#album-status", "locked");
     await page.click('[data-badge="days/2"]');
     check("locked artwork, title and accessible names remain secret", await page.evaluate(() => {
       const tiles = document.querySelectorAll(".token.locked");
-      return tiles.length > 0 && [...tiles].every(t => t.querySelector(".sealed") && !t.outerHTML.includes("Сладкопевец")) &&
-        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Сладкопевец") &&
+      return tiles.length > 0 && [...tiles].every(t => t.querySelector(".sealed") && !t.outerHTML.includes("Искро")) &&
+        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Искро") &&
+        !document.querySelector("#miniature-story").textContent &&
         !document.querySelector("#enlarge, #feature .painting, #grid .painting, #miniature .painting");
     }));
-    await page.fill("#album-search", "Сладкопевец");
-    check("search cannot reveal hidden dedications", await page.locator("#grid .token").count() === 0);
+    await page.fill("#album-search", "Искро");
+    check("search cannot reveal hidden companions", await page.locator("#grid .token").count() === 0);
     await page.fill("#album-search", "");
     await page.selectOption("#album-status", "earned");
     await page.click('[data-badge="ex:lad1/95"]');
@@ -109,7 +111,7 @@ const scenarios = {
     await page.click("#album-close");
     await page.reload();
     await page.waitForSelector(".rank .companion");
-    check("equipped dedication survives reload", !!(await page.locator(".rank .tier-3").count()));
+    check("equipped companion survives reload", !!(await page.locator(".rank .tier-3").count()));
     await page.setViewportSize({ width: 390, height: 800 });
     await page.click("#collection");
     await page.selectOption("#album-status", "locked");
