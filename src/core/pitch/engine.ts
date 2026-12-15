@@ -16,6 +16,8 @@
  * on the main thread for uploaded recordings, and in Node for tests.
  */
 
+import { MainsFilter } from "./mains";
+
 export interface PitchConfig {
   /** Lowest pitch to look for, Hz. */
   fmin?: number;
@@ -77,6 +79,7 @@ export class PitchEngine {
   /** Called for every frame, `lag` frames late, with the final estimate. */
   onSettled: ((f: PitchFrame) => void) | null = null;
 
+  private readonly mains: MainsFilter;
   private readonly D: number;
   private readonly rate: number;
   private readonly W: number;
@@ -128,6 +131,7 @@ export class PitchEngine {
 
   constructor(sampleRate: number, cfg: PitchConfig = {}) {
     this.sr = sampleRate;
+    this.mains = new MainsFilter(sampleRate);
     this.fmin = Math.max(40, cfg.fmin ?? 55);
     this.fmax = Math.min(1500, cfg.fmax ?? 800);
     this.hop = Math.max(1, Math.round(sampleRate * (cfg.hopSec ?? 0.01)));
@@ -169,7 +173,7 @@ export class PitchEngine {
     const a = this.hpA;
     for (let i = 0; i < x.length; i++) {
       // two cascaded one-pole high-passes (~45 Hz): remove DC and rumble
-      const s = x[i];
+      const s = this.mains.process(x[i]);
       const y1 = a * (this.hpY + s - this.hpX);
       this.hpX = s;
       this.hpY = y1;
@@ -239,11 +243,17 @@ export class PitchEngine {
     } else this.noise = Math.min(this.noise * 1.0002, rms);
     // capped: a floor learnt while the singer was already singing (the microphone opened
     // mid-note) must not gate the voice out until the next pause
-    const gate = Math.max(0.0008, Math.min(PitchEngine.GATE_MAX, this.noise * 2));
+    const gate = Math.min(PitchEngine.GATE_MAX, this.noise * 2);
 
     let tSpan = this.Wf;
-    if (this.nDec >= this.needDec && rms > gate) {
+    if (this.nDec >= this.needDec && rms > 0.00045) {
       K = this.candidates();
+      // A quiet note present at startup can itself set the noise floor.
+      // Let it through only with strong evidence of periodicity.
+      if (K && rms <= gate && this.cV[0] > 0.1) K = 0;
+      // Do not announce a mains tone during the first background estimate.
+      if (K && now <= this.sr * 0.13 && this.cV[0] < 0.02 &&
+          Math.min(Math.abs(this.cHz[0] - 50), Math.abs(this.cHz[0] - 60)) < 0.4) K = 0;
       if (K > 0) tSpan = this.Wf + this.sr / this.cHz[0];
     }
     const t = (now - tSpan / 2 - (this.fir.length - 1) / 2) / this.sr;

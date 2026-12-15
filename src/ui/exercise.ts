@@ -5,6 +5,9 @@
  *   - in time (the whole exercise at once),
  *   - note by note (no time).
  */
+import { clearTrace, trace } from "./trace";
+import { followPreview, initWarmup, previewExercise, stopWarmup } from "./warmup";
+import { icon } from "./icons";
 import { mic, MIC_LOST, MIC_MSG } from "../audio/mic";
 import { click, ctx, drone, heard, hush, setMuted, tone } from "../audio/synth";
 import { Coach, COACH_DEFAULT, type CoachSnap } from "../core/coach";
@@ -18,7 +21,8 @@ import { focusEnd, focusStart } from "./focus";
 import { $, COL, colours, esc, fit, FONT, mean, median, msg, pop, sdev, setHtml, setText, signed } from "./dom";
 import { drawHand, drawLadder, placeLabels } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
-import { addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
+import { stepClean } from "../core/review";
+import { rememberVoice, addHist, CUSTOM, HIST, LS, micOpts, S, save } from "./state";
 import { accuracy, score, scoreLesson, scoreSteps, scoreTake, trend, type Score } from "../core/game";
 import { award, bestText } from "./game";
 import { StepRunner, type StepResult } from "./step";
@@ -90,6 +94,7 @@ export function fillPick(): void {
 
 /** Stop whatever runs, including a start still waiting for the microphone. */
 function halt(): void {
+  stopWarmup();
   if (run) stop(true);
   else if (starting) mic.stop();
 }
@@ -98,6 +103,10 @@ export function select(): void {
   halt();
   cur = allEx().find((e) => e.id === $<HTMLSelectElement>("pick").value) || EXERCISES[0];
   LS.set("last", cur.id);
+  const list = allEx();
+  const index = list.findIndex(x => x.id === cur.id);
+  $("exnum").textContent = `Упражнение ${String(index + 1).padStart(2, "0")} от ${list.length}`;
+  $("extitle").textContent = cur.n;
   $("exfst").textContent = cur.n;
   P = parse(cur.s);
   PH = phrases(P);
@@ -106,8 +115,8 @@ export function select(): void {
   $("res").classList.add("hide");
   $("coach").classList.add("hide");
   const lens = [...new Set(P.measures.map((x) => Math.round(x)))].sort().join(" и ");
-  $("exinfo").textContent =
-    (cur.info || "") + ` ${P.notes.length} ноти, ${Math.round(P.total * 10) / 10} удара, тактове по ${lens}, ${PH.length} ${PH.length === 1 ? "ред" : "реда"} за урока.` + (P.errs.length ? " ⚠ " + P.errs.join("; ") : "");
+  $("exinfo").textContent = `${P.notes.length} ноти · ${Math.round(P.total * 10) / 10} удара · Тактове по ${lens} · ${PH.length} ${PH.length === 1 ? "ред" : "реда"} за урока` + (P.errs.length ? " ⚠ " + P.errs.join("; ") : "");
+  $("tip").textContent = cur.info || "Докосни невма, за да чуеш как звучи и да видиш как се изпълнява.";
   renderSheet();
   restoreRes();
   idle();
@@ -122,17 +131,16 @@ function ladRange(): [number, number] {
 export function idle(): void {
   curItem = -1;
   showResume();
-  const first = P.items.find((i) => i.type === "mart");
-  $("nowt").textContent =
-    S.mode === "step"
-      ? "Нота по нота: дръж всяка нота, докато светне зелено"
-      : S.mode === "coach"
-        ? "Урок: пееш ред по ред, грешният ред се повтаря"
-        : S.mode === "loop"
-          ? "Цикъл: пееш отново и отново, всеки опит получава процент"
-          : "Готов";
-  $("nown").textContent = P.notes.length && first && first.type === "mart" ? degName(first.deg) : "—";
-  $("nowh").innerHTML = "&nbsp;";
+  const first = P.notes[0];
+  $("nowt").textContent = "Начален тон";
+  $("method").textContent = {
+    step: "Задръж всяка нота, докато светне в зелено.",
+    coach: `Изпей всеки ред чисто ${S.passes === 1 ? "веднъж" : S.passes + " пъти поред"}, после изпей цялото упражнение.`,
+    loop: "Пей в цикъл и следи как се променя точността ти с всеки опит.",
+    time: "След отброяването изпей цялото упражнение в такт.",
+  }[S.mode];
+  $("nown").textContent = first ? degName(first.deg) : "—";
+  $("nowh").textContent = first ? hz(first.deg).toFixed(1) + " Hz" : "";
   $("nowh").className = "h";
   $("ndl").style.opacity = "0";
   $("lvl").style.transform = "scaleX(0)";
@@ -149,7 +157,7 @@ function renderSheet(): void {
     .map((it, i) => {
       if (it.type === "bar") return `<span class="bar" data-i="${i}">${it.next && Math.round(it.next) !== 2 ? `<b>${Math.round(it.next)}</b>` : ""}</span>`;
       if (it.type === "mart") return `<span class="mt${it.ok ? "" : " bad"}" data-i="${i}" title="Мартирия"><span class="nm">${martGlyph(it.deg)}</span><span class="nn">${esc(degName(it.deg))}</span></span>`;
-      return `<span class="sg" data-i="${i}" id="sg${i}"><span class="nm">${neume(it.key, it.mods)}</span><span class="nn">${S.names ? esc(it.notes.map((k) => degName(P.notes[k].deg)).join("·")) : ""}</span><span class="dots">${it.notes.map((k) => `<i id="d${k}"></i>`).join("")}</span></span>`;
+      return `<span class="sg" tabindex="0" role="button" aria-label="${esc(SIGNS[it.key].n + " · " + it.notes.map(k => degName(P.notes[k].deg)).join(", "))}" data-i="${i}" id="sg${i}"><span class="nm">${neume(it.key, it.mods)}</span><span class="nn">${S.names ? esc(it.notes.map((k) => degName(P.notes[k].deg)).join("·")) : ""}</span><span class="dots">${it.notes.map((k) => `<i id="d${k}"></i>`).join("")}</span></span>`;
     })
     .join("");
   if (last) paintDots();
@@ -194,11 +202,12 @@ function setCur(i: number): void {
   if (!el) return;
   el.classList.add("cur");
   const sh = $("sheet");
-  const top = el.offsetTop - sh.offsetTop;
-  if (top < sh.scrollTop + 10 || top > sh.scrollTop + sh.clientHeight - 110) {
+  const top = el.offsetTop;
+  const spare = sh.clientHeight - el.offsetHeight;
+  if (top < sh.scrollTop || top > sh.scrollTop + spare) {
     // glide to the next line instead of jumping, unless the singer asked for less motion
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    sh.scrollTo({ top: Math.max(0, top - 70), behavior: calm ? "auto" : "smooth" });
+    sh.scrollTo({ top: Math.max(0, top - Math.max(0, spare / 2)), behavior: calm ? "auto" : "smooth" });
   }
 }
 
@@ -251,12 +260,14 @@ function drawRoll(t: number | null, win?: { b0: number; b1: number }): void {
     const x = X(b * spb);
     const dn = downs.has(b * 100);
     g.strokeStyle = dn ? COL.gold : COL.line;
-    g.lineWidth = dn ? 1.5 : 1;
+    g.globalAlpha = dn ? 0.42 : 0.6;
+    g.lineWidth = 1;
     g.beginPath();
     g.moveTo(x, 4);
     g.lineTo(x, H - 4);
     g.stroke();
   }
+  g.globalAlpha = 1;
   const bh = Math.max(6, ((H - 24) / (hi - lo)) * 0.46);
   P.notes.forEach((n, k) => {
     const a = n.t * spb;
@@ -264,8 +275,8 @@ function drawRoll(t: number | null, win?: { b0: number; b1: number }): void {
     if (b < t0 || a > t0 + span) return;
     const r = last && last[k];
     const y = Y(degCents(n.deg, S.steps));
-    g.fillStyle = r ? dotCol(r) : COL.mut;
-    g.globalAlpha = r ? 0.35 : 0.25;
+    g.fillStyle = r ? dotCol(r) : COL.gold;
+    g.globalAlpha = r ? 0.5 : 0.66;
     g.beginPath();
     g.roundRect(X(a) + 1.5, y - bh / 2, Math.max(3, X(b) - X(a) - 3), bh, 4);
     g.fill();
@@ -363,8 +374,9 @@ function schedule(tk: Take): Sched {
 function playTake(tk: Take, onEnd: () => void): void {
   if (!run) return;
   const sc = schedule(tk);
+  clearTrace();
   viewSpb = sc.spb;
-  if (tk.mic) frames = [];
+  if (tk.mic || run.kind === "listen") frames = [];
   const me = { tk, sc };
   run.take = me;
   const win = tk.b1 - tk.b0 < P.total - 0.01 ? { b0: tk.b0, b1: tk.b1 } : undefined;
@@ -376,8 +388,9 @@ function playTake(tk: Take, onEnd: () => void): void {
     const b = tk.b0 + (tn - sc.start) / sc.spb;
     let voice: number | null = null;
     let target: number | null = null;
+    let voiceTarget: number | undefined;
     if (b >= tk.b0 && b < tk.b1) target = P.notes[Math.max(tk.k0, noteIndexAt(P, b))].deg;
-    if (tk.mic) {
+    if (tk.mic || run.kind === "listen") {
       const f = mic.latest;
       setLevel($("lvl"), f ? f.rms : 0);
       if (f) {
@@ -386,7 +399,11 @@ function playTake(tk: Take, onEnd: () => void): void {
         const k = bf >= tk.b0 && bf < tk.b1 ? noteIndexAt(P, bf) : -1;
         const h = k >= 0 ? liveHint(voice, P.notes[k].deg) : liveHint(null, 0);
         setNeedle($("ndl"), h.needle);
-        if (ts - lastHint > 120) {
+        // The score moves on the output clock. Match the dot and hint to
+        // the note actually sounding when this microphone sample was taken.
+        voiceTarget = P.notes[k >= 0 ? k : bf >= tk.b1 ? tk.k1 - 1 : tk.k0].deg;
+        trace(f.t, degCents(voiceTarget, S.steps), k >= 0 ? voice : null);
+        if (ts - lastHint > 120 || $("nowh").className !== "h " + h.cls) {
           lastHint = ts;
           setHtml($("nowh"), h.text, "h " + h.cls);
         }
@@ -410,7 +427,7 @@ function playTake(tk: Take, onEnd: () => void): void {
       drawHand($<HTMLCanvasElement>("hand"), m.len, b - m.start, true);
     }
     drawRoll(b * sc.spb, win);
-    drawLadder($<HTMLCanvasElement>("exlad"), { lo, hi, steps: S.steps, tol: S.ptol, target, voice });
+    drawLadder($<HTMLCanvasElement>("exlad"), { lo, hi, steps: S.steps, tol: S.ptol, target, voice, voiceTarget });
     if (tn > sc.end + 0.35) {
       run.take = undefined;
       onEnd();
@@ -425,7 +442,7 @@ function playTake(tk: Take, onEnd: () => void): void {
 function listen(): void {
   mic.onSettled = (f) => {
     const tk = run?.take;
-    if (!tk || !tk.tk.mic) return;
+    if (!tk || (!tk.tk.mic && run?.kind !== "listen")) return;
     const t = f.t - tk.sc.start;
     if (t < -1.5 || t > tk.sc.end - tk.sc.start + 0.5) return;
     frames.push({ t: tk.tk.b0 * tk.sc.spb + t, c: f.hz > 0 ? centsOf(f.hz, S.ni) : null, r: f.rms });
@@ -437,6 +454,9 @@ const judgeCfg = () => ({ ptol: S.ptol, strict: S.strict, hold: cur.hold });
 
 /** Keep the take just scored, so that it can be opened, zoomed and exported later. */
 function record(mode: string, k0: number, k1: number, res: NoteResult[], pct: number | null): void {
+  if (mode !== "запис") rememberVoice(res.filter(r => r.perr != null).map(r => ({
+    deg: r.deg, ok: r.status === "ok" && Math.abs(r.drift ?? 0) <= 15 && (r.wobble ?? 0) <= 12,
+  })));
   track("take", { ex: cur.id, mode, pct: pct == null ? null : Math.round(pct), bpm: Math.round(60 / viewSpb), k0, k1, hp: S.hp, ...takeSummary(res) });
   void addTake({
     id: cur.id,
@@ -459,6 +479,10 @@ function record(mode: string, k0: number, k1: number, res: NoteResult[], pct: nu
 }
 
 function setBusy(label: string): void {
+  clearTrace();
+  $("t-ex").classList.toggle("tracing", mic.running);
+  $("t-ex").classList.add("performing");
+  $("nowh").textContent = "";
   $("go").textContent = label;
   $("go").classList.remove("pri");
   $("resume").classList.add("hide");
@@ -469,13 +493,13 @@ function setBusy(label: string): void {
 let starting = false;
 
 async function startMic(): Promise<boolean> {
+  stopWarmup();
   if (starting || run) return false;
   msg("");
   colours();
-  ctx(true);
   const [lo, hi] = ladRange();
   starting = true;
-  const label = $("go").textContent;
+  const label = $("go").innerHTML;
   $("go").textContent = "… микрофонът";
   $<HTMLButtonElement>("go").disabled = true;
   let ok = false;
@@ -486,7 +510,7 @@ async function startMic(): Promise<boolean> {
     msg(MIC_MSG);
   } finally {
     starting = false;
-    $("go").textContent = label;
+    $("go").innerHTML = label;
     $<HTMLButtonElement>("go").disabled = false;
   }
   // the microphone can disappear in the middle (unplugged, another app took it)
@@ -511,10 +535,17 @@ async function startTimed(withMic: boolean): Promise<void> {
     msg("");
     colours();
     ctx(true);
+    last = null;
+    renderSheet();
+    if (followPreview()) {
+      listen();
+      mic.onLost = () => { stop(true); msg(MIC_LOST); };
+      msg("Пей заедно с примера без оценка. За да виждаш само своя глас, използвай слушалки.", "msg", true);
+    }
   }
   run = { kind: withMic ? "time" : "listen", raf: 0, timer: 0 };
   setBusy("■ Спри");
-  const tk: Take = { b0: 0, b1: P.total, k0: 0, k1: P.notes.length, bpm: S.bpm, guide: withMic ? S.guide : true, met: withMic ? S.met : "all", mic: withMic, cue: false, countIn: true };
+  const tk: Take = { b0: 0, b1: P.total, k0: 0, k1: P.notes.length, bpm: S.bpm, guide: withMic ? S.guide : true, met: withMic ? S.met : "all", mic: withMic, cue: withMic && S.cue, countIn: true };
   playTake(tk, () => {
     const scored = withMic;
     if (scored) {
@@ -584,7 +615,7 @@ function showResume(): void {
   if (!run && !starting) {
     // going on is what the singer most likely wants: that button is the red one
     $("go").classList.toggle("pri", !s);
-    $("go").textContent = savedInMode() ? "↺ Отначало" : "● Пей";
+    $("go").innerHTML = savedInMode() ? "↺ Отначало" : icon("mic") + "Пей";
     $("go").title = savedInMode() ? "Започва отначало. Запазеното досега се губи." : "";
   }
   if (!s) return;
@@ -982,6 +1013,7 @@ async function startStep(from?: Saved): Promise<void> {
   const prior = from?.step?.done;
   prior?.forEach(paintStep);
   setBusy("■ Край");
+  $("t-ex").classList.add("stepping");
   $("skip").classList.remove("hide");
   const [lo, hi] = ladRange();
   let lastHint = 0;
@@ -997,11 +1029,12 @@ async function startStep(from?: Saved): Promise<void> {
       $("nowt").textContent = `Нота ${i + 1} от ${P.notes.length} · ${it.type === "sign" ? SIGNS[it.key].n : ""}`;
     },
     onTick: (t) => {
+      if (mic.latest) trace(mic.latest.t, degCents(t.deg, S.steps), t.listening ? null : t.cents);
       setLevel($("lvl"), t.level);
       const h = t.listening ? null : liveHint(t.cents, t.deg);
       setNeedle($("ndl"), h ? h.needle : null);
       const now = performance.now();
-      if (now - lastHint > 100) {
+      if (now - lastHint > 100 || (h && $("nowh").className !== "h " + h.cls)) {
         lastHint = now;
         $("nowh").innerHTML = t.stalled ? "не идва звук от микрофона… докосни екрана" : t.listening ? "слушай…" : h && h.cls === "g" ? "дръж… " + "●".repeat(Math.min(5, Math.ceil(t.hold * 5))) : h ? h.text : "&nbsp;";
         $("nowh").className = "h " + (t.stalled ? "r" : h ? h.cls : "");
@@ -1017,7 +1050,7 @@ async function startStep(from?: Saved): Promise<void> {
       run = null;
       if (!aborted) forgetProgress("step");
       resetButtons();
-      if (res.length) renderStep(res);
+      if (res.length) renderStep(res, aborted);
       idle();
     },
   });
@@ -1028,7 +1061,8 @@ async function startStep(from?: Saved): Promise<void> {
 
 function resetButtons(): void {
   focusEnd("ex");
-  $("go").textContent = "● Пей";
+  $("t-ex").classList.remove("performing", "tracing", "stepping");
+  $("go").innerHTML = icon("mic") + "Пей";
   $("go").classList.add("pri");
   $<HTMLButtonElement>("listen").disabled = false;
   $("skip").classList.add("hide");
@@ -1039,6 +1073,7 @@ function resetButtons(): void {
 export function stop(aborted: boolean): void {
   if (!run) return;
   const r = run;
+  if (r.kind === "listen") msg("");
   if (r.step) {
     r.step.stop(aborted);
     return;
@@ -1056,12 +1091,12 @@ export function stop(aborted: boolean): void {
 
 /* ---------- results ---------- */
 /** Points and stars for the run just finished, shown above the result cards. */
-function reward(s: Score | null): void {
+function reward(s: Score | null, landings = 0): void {
   if (!s) {
     $("reward").innerHTML = "";
     return;
   }
-  $("reward").innerHTML = award("ex:" + cur.id, s).html;
+  $("reward").innerHTML = award("ex:" + cur.id, s, { landings }).html;
   fillPick();
 }
 
@@ -1146,7 +1181,7 @@ function renderResult(res: NoteResult[], mode: string): void {
   renderHist();
 }
 
-function renderStep(done: StepResult[]): void {
+function renderStep(done: StepResult[], aborted: boolean): void {
   const ok = done.filter((d) => !d.skipped && d.first != null);
   const direct = ok.filter((d) => !d.octave && Math.abs(d.first as number) <= S.ptol).length;
   const octs = ok.filter((d) => d.octave).length;
@@ -1159,7 +1194,8 @@ function renderStep(done: StepResult[]): void {
   ];
   if (octs) cards.push([String(octs), "Започнати в грешна октава", "r"]);
   $("cards").innerHTML = cardHtml(cards);
-  reward(scoreSteps(done, S.ptol));
+  if (!aborted) rememberVoice(ok.map(r => ({ deg: r.deg, ok: stepClean(r, S.ptol) })));
+  reward(aborted || !ok.length ? null : scoreSteps(done, S.ptol), direct);
   const by: Record<number, StepResult[]> = {};
   for (const d of ok.filter((x) => !x.octave)) (by[mod7(d.deg)] = by[mod7(d.deg)] || []).push(d);
   $("bybox").querySelector("h3")!.textContent = "По ноти";
@@ -1194,6 +1230,7 @@ function renderHist(): void {
 
 /* ---------- an uploaded recording ---------- */
 async function scoreFile(fl: File): Promise<void> {
+  stopWarmup();
   if (run) stop(true);
   colours();
   msg("Чета записа…");
@@ -1251,7 +1288,9 @@ export function toggleIson(): void {
 
 export function syncToggles(): void {
   const tg = (id: string, on: boolean, l: string) => {
-    $(id).textContent = l + ": " + (on ? "вкл." : "изкл.");
+    const state = ": " + (on ? "вкл." : "изкл.");
+    $(id).innerHTML = esc(l) + (id === "ldison" ? state : `<span class="sr-only">${state}</span>`);
+    $(id).setAttribute("aria-pressed", String(on));
     $(id).classList.toggle("on", on);
   };
   tg("guide", S.guide, "Водещ глас");
@@ -1260,14 +1299,33 @@ export function syncToggles(): void {
   tg("ldison", S.ison, "Исон");
   setMuted("ison", !S.ison);
   setMuted("met", !S.metOn);
-  tg("names", S.names, "Имена");
+  tg("names", S.names, "Имена на нотите");
   tg("hp", S.hp, "Слушалки");
   $<HTMLInputElement>("bpm").value = String(S.bpm);
   $<HTMLSelectElement>("met").value = S.met;
   $<HTMLSelectElement>("mode").value = S.mode;
 }
 
+export function enablePreview(): void {
+  initWarmup(() => P.notes[0]?.deg ?? 0);
+}
+
 export function initExercise(): void {
+  for (const id of ["prevEx", "nextEx"]) {
+    $(id).onclick = () => {
+      const pick = $<HTMLSelectElement>("pick");
+      pick.selectedIndex = (pick.selectedIndex + (id === "nextEx" ? 1 : -1) + pick.length) % pick.length;
+      select();
+      previewExercise();
+    };
+  }
+  for (const id of ["slower", "faster"]) {
+    $(id).onclick = () => {
+      const bpm = $<HTMLInputElement>("bpm");
+      bpm.value = String(Math.max(30, Math.min(160, S.bpm + (id === "faster" ? 2 : -2))));
+      bpm.dispatchEvent(new Event("change"));
+    };
+  }
   $("go").onclick = () => {
     if (starting) return;
     if (run) {
@@ -1283,7 +1341,13 @@ export function initExercise(): void {
     });
   };
   $("listen").onclick = () => {
-    if (!run && !starting) void startTimed(false);
+    if (run || starting) return;
+    focusStart("ex");
+    void startTimed(false).catch(() => {
+      if (run) stop(true);
+      else focusEnd("ex");
+      msg("Няма звук. Отвори упражнението в браузър с поддръжка на Web Audio.");
+    });
   };
   $("resume").onclick = () => {
     const s = run || starting ? null : savedProgress();
@@ -1316,6 +1380,14 @@ export function initExercise(): void {
     run.take = undefined;
     run.timer = window.setTimeout(run.coach ? coachTake : loopTake, 300);
   };
+  $("sheet").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const sign = (e.target as HTMLElement).closest<HTMLElement>(".sg");
+    if (sign) {
+      e.preventDefault();
+      if (!e.repeat) sign.click();
+    }
+  });
   $("sheet").addEventListener("click", (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>(".sg");
     if (!el) return;
@@ -1364,7 +1436,9 @@ export function initExercise(): void {
   };
   $<HTMLInputElement>("bpm").onchange = (e) => {
     const v = +(e.target as HTMLInputElement).value;
-    if (v >= 30 && v <= 160) {
+    if (v < 30 || v > 160) {
+      $<HTMLInputElement>("bpm").value = String(S.bpm);
+    } else {
       S.bpm = v;
       save();
       if (!run) {
@@ -1381,15 +1455,20 @@ export function initExercise(): void {
     save();
   };
   $<HTMLSelectElement>("mode").onchange = (e) => {
-    halt();
+    if (run || starting) halt();
     S.mode = (e.target as HTMLSelectElement).value as typeof S.mode;
     save();
     idle();
   };
-  $<HTMLSelectElement>("pick").onchange = select;
-  new ResizeObserver(() => {
-    if (!run) idle();
-  }).observe($("roll"));
+  $<HTMLSelectElement>("pick").onchange = () => {
+    select();
+    previewExercise();
+  };
+  // Let all canvas size observers finish before redrawing after rotation.
+  const resize = new ResizeObserver(() => {
+    if (!run) requestAnimationFrame(() => { if (!run) idle(); });
+  });
+  for (const id of ["roll", "hand", "exlad"]) resize.observe($(id));
 }
 
 /** For tests and diagnostics: what the app is asking for right now. */
@@ -1410,7 +1489,7 @@ export function debugState(): Debug {
     const { tk, sc } = run.take;
     const b = tk.b0 + (heard() - sc.start) / sc.spb;
     d.phase = !tk.mic ? "demo" : b < tk.b0 ? "countin" : "sing";
-    if (tk.mic && b >= tk.b0 && b < tk.b1) {
+    if ((tk.mic || (run.kind === "listen" && mic.running)) && b >= tk.b0 && b < tk.b1) {
       d.k = Math.max(tk.k0, noteIndexAt(P, b));
       d.targetHz = hz(P.notes[d.k].deg);
     }

@@ -4,14 +4,14 @@ A practice tool for Eastern Orthodox (Byzantine) church chant. It shows an exerc
 neumes, listens to you sing, and tells you exactly which note was wrong, by how much, and
 in which octave you were. A wrong line is repeated until it is clean.
 
-The interface is in Bulgarian. Everything runs in the browser: no account, no server,
-the microphone signal never leaves the device.
+The interface is in Bulgarian. No account is needed. Practice, scoring and pitch
+analysis run in the browser. The microphone signal stays on the device.
 
 ## What it does
 
 | Tab | Purpose |
 | --- | --- |
-| **Упражнение** | 22 built-in exercises (plus your own). Three ways to sing them: **lesson with corrections** (line by line; a line must be clean twice in a row before the next one, then the whole exercise), **in time** (whole exercise with the metronome), **note by note** (no time; hold each note until it turns green). A recording can be uploaded and scored too. |
+| **Упражнение** | 24 built-in exercises (plus your own). Four ways to sing them. Choose **lesson with corrections** (line by line; a line must be clean twice in a row before the next one, then the whole exercise), **loop** (repeat and compare attempts), **in time** (whole exercise with the metronome), or **note by note** (no time; hold each note until it turns green). A recording can be uploaded and scored too. |
 | **Стълбица** | Drills for knowing Ни–Ни′ cold: long tones (drift and wobble), the scale with and without a guide, octave awareness (lower/upper Ни), skips, random notes, a drill built from your weakest notes, and a low-voice drill that each time aims one note below your record. After a drill, "hear the difference" plays how you landed on the worst notes, then the right pitch. Keeps per-note statistics of where the voice *first lands*. |
 | **Глас** | A tuner that names the note **and its octave**, a 12-second range measurement that proposes where Ни should be for your voice, and a daily practice plan for voice and ear. |
 | **Слух** | Ear games without singing: *higher or lower* (an adaptive staircase that measures the smallest difference you hear) and *which note* (Ни, then a note to name). |
@@ -28,12 +28,42 @@ Every finished run (exercise, drill, ear game) gives 0–100 points and up to th
 (50 / 75 / 90). Points add up to levels; the best result per exercise, the day streak and the
 lowest note reached are kept in the browser (`src/core/game.ts`).
 
+## Practice and feedback
+
+Choosing an exercise plays its opening tone by default. Replay it with the speaker
+button. Press **Разпей се** to grant microphone access. On subsequent visits, browsers
+that report permission as granted can open a 90-second warm-up automatically. Either
+feature can be switched off in **Настройки**. Switching tabs or hiding the page stops
+the microphone.
+
+During warm-up the gold line shows the target and the moving line shows your voice.
+Green means within tolerance, coral means outside. With the microphone active, choose
+**Чуй** to sing along with the example without earning points or changing your records.
+Headphones help the tracker distinguish your voice from the reference. Choose **Пей**
+for a scored attempt. The exercise chart also shows your pitch against the melody.
+
+Singing and ear training have separate review schedules. Missed notes are due immediately.
+Successful recalls move the next review out by 1, 3, 7, 14 and finally 30 days. The daily
+mission links to practice for the notes that need attention.
+
+Open the trophy to explore 240 achievements. The collection pairs 48 original
+AI-generated portraits of animals and fantasy characters with five animated
+medallions. Each milestone in an activity reveals a different companion.
+Tap a portrait for a larger view and a short musical story in Bulgarian.
+Grey seals hide names, artwork and stories until their goals are met.
+Search by number or task, or find unlocked companions by name. Choose one
+for your profile. Existing scores and the selected achievement carry over.
+New cumulative statistics such as correct ear answers start with this version.
+
 ## How the voice is tracked
 
 `src/core/pitch/engine.ts`, running in an AudioWorklet (`src/audio/worklet.ts`):
 
-1. High-pass at 45 Hz, low-pass, decimation to about 16 kHz.
+1. Estimate isolated 50/60 Hz hum and its second harmonic over 100 ms blocks
+   and subtract the matching background. High-pass at 45 Hz, low-pass, then
+   decimate to about 16 kHz.
 2. YIN difference function (CMNDF) on a window that adapts to the lowest note expected.
+   Allow strongly periodic, quiet notes through the adaptive noise gate at startup.
 3. Instead of taking one answer per frame, every plausible dip becomes a **candidate**
    with a probability (as in pYIN), including "no voice".
 4. A short **Viterbi** pass over the last 50 ms picks the smoothest path. This is what
@@ -55,7 +85,6 @@ noise, hum, breathy and creaky phonation, 16–48 kHz):
 | median error | 0.1–0.6 cents | ≈1.3 cents (16 cents with vibrato) |
 | octave / gross errors | 0 % on all standard cases | up to 7.8 % |
 | false "voice" in silence/noise | 0 % | up to 21 % |
-| CPU | 1–3 % of real time | |
 
 These numbers are from synthetic audio only. Strongly creaky voice (every second cycle
 much weaker) can still be read an octave low; that is a known limit of the method.

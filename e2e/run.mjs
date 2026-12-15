@@ -43,8 +43,8 @@ const check = (name, cond, detail = "") => {
   if (!cond) failures.push(name);
 };
 
-async function open(settings = {}, viewport = { width: 1100, height: 900 }, extra = {}) {
-  const c = await browser.newContext({ viewport, deviceScaleFactor: 1, permissions: ["microphone"] });
+async function open(settings = {}, viewport = { width: 1100, height: 900 }, extra = {}, touch = false) {
+  const c = await browser.newContext({ viewport, deviceScaleFactor: touch ? 2 : 1, permissions: ["microphone"], isMobile: touch, hasTouch: touch });
   const page = await c.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -71,6 +71,89 @@ const text = (page, sel) => page.locator(sel).innerText();
 const shot = (page, name) => page.screenshot({ path: join(OUT, name + ".png"), fullPage: true });
 
 const scenarios = {
+  async collection() {
+    const { page, errors, close } = await open({ warmup: false }, { width: 768, height: 900 });
+    await page.evaluate(() => localStorage.setItem("psaltika3:progress", JSON.stringify({
+      total: 95, best: { "ex:lad1": 95 }, days: [], low: null,
+    })));
+    await page.reload();
+    await page.click("#collection");
+    check("240 achievements, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
+    check("first companion is visible after earning it", (await text(page, "#feature")).includes("Лисичето Рижко"));
+    await page.click("#enlarge");
+    await page.waitForSelector("#miniature[open] .painting.panel-0");
+    const painted = await page.locator("#miniature .painting").evaluate(async el => {
+      const img = new Image();
+      img.src = getComputedStyle(el).backgroundImage.slice(5, -2);
+      await img.decode();
+      return img.naturalWidth / 4 === img.naturalHeight / 3 && img.naturalWidth >= 1024;
+    });
+    check("the painted panel loads with square cells", painted);
+    check("the enlarged portrait names the character", (await text(page, "#miniature-title")) === "Лисичето Рижко");
+    check("the companion's story is shown on zoom", (await text(page, "#miniature-story")).includes("лютнята"));
+    await page.keyboard.press("Escape");
+    check("closing the enlarged portrait returns to the album", await page.locator("#album[open]").isVisible());
+    await page.selectOption("#album-status", "locked");
+    await page.click('[data-badge="days/2"]');
+    check("locked artwork, title and accessible names remain secret", await page.evaluate(() => {
+      const tiles = document.querySelectorAll(".token.locked");
+      return tiles.length > 0 && [...tiles].every(t => t.querySelector(".sealed") && !t.outerHTML.includes("Искро")) &&
+        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Искро") &&
+        !document.querySelector("#miniature-story").textContent &&
+        !document.querySelector("#enlarge, #feature .painting, #grid .painting, #miniature .painting");
+    }));
+    await page.fill("#album-search", "Искро");
+    check("search cannot reveal hidden companions", await page.locator("#grid .token").count() === 0);
+    await page.fill("#album-search", "");
+    await page.selectOption("#album-status", "earned");
+    await page.click('[data-badge="ex:lad1/95"]');
+    await page.click("#equip");
+    await page.click("#album-close");
+    await page.reload();
+    await page.waitForSelector(".rank .companion");
+    check("equipped companion survives reload", !!(await page.locator(".rank .tier-3").count()));
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.click("#collection");
+    await page.selectOption("#album-status", "locked");
+    await page.fill("#album-search", "Стълбица нагоре");
+    await page.click('[data-badge="ex:lad1/100"]');
+    check("locked token shows goal and cannot be equipped", !(await page.locator("#equip").count()) && /95 \/ 100/.test(await text(page, "#feature")));
+    await page.click("#practice-link");
+    check("goal opens the right exercise", (await page.locator("#pick").inputValue()) === "lad1");
+    await page.click("#faster");
+    check("tempo stepper changes BPM", (await page.locator("#bpm").inputValue()) === "98");
+    await page.click("#nextEx");
+    check("next exercise selected", (await page.locator("#pick").inputValue()) === "lad2");
+    await page.click('[data-task="ear"]');
+    check("mission opens a ten-question ear game", (await page.locator("#rounds i").count()) === 10);
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
+  async warmup() {
+    const { page, errors, close } = await open({ bpm: 160, ni: 140 });
+    await page.waitForSelector(".warming #warmup");
+    await page.evaluate(() => { window.__robot.glide = () => 132; });
+    await page.waitForFunction(() => /по-високо/.test(document.querySelector("#nowh").textContent));
+    check("live pitch correction before scoring", await page.locator("#trail").isVisible());
+    await page.evaluate(() => { window.__robot.glide = () => 140; });
+    await page.waitForFunction(() => /точно/.test(document.querySelector("#nowh").textContent));
+    await page.evaluate(() => { window.__robot.glide = null; });
+    await go(page, "#listen");
+    await page.waitForFunction(() => window.psaltika.state().k >= 4 && /точно/.test(document.querySelector("#nowh").textContent), null, { timeout: 10000 });
+    await shot(page, "sing-along");
+    check("the unscored example shows pitch vs target", await page.locator(".tracing #trail").isVisible());
+    await idle(page, 18000);
+    check("an example awards no points or saved score", await page.evaluate(() => !localStorage.getItem("psaltika3:progress") && !localStorage.getItem("psaltika3:lastres")));
+    await page.click("#warmup");
+    await page.waitForSelector(".warming");
+    await page.click('[data-t="ear"]');
+    check("leaving the exercise cancels warmup", !(await page.locator(".warming").count()));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
+
   /** The page loads, every tab renders, the neume font is there. */
   async tabs() {
     const { page, errors, close } = await open();
@@ -447,6 +530,37 @@ const scenarios = {
   },
 
   /** Phone width: nothing overflows. */
+  async touch() {
+    const { page, errors, close } = await open({ bpm: 140, warmup: false }, { width: 320, height: 568 }, {}, true);
+    // Browsers without native fullscreen must still handle a rotation mid-example.
+    await page.evaluate(() => Object.defineProperty(Element.prototype, "requestFullscreen", { value: undefined }));
+    await page.tap("#warmup");
+    await page.waitForSelector(".warming #trail");
+    await page.evaluate(() => { window.__robot.glide = () => window.psaltika.settings.ni; });
+    await page.waitForFunction(() => /точно/.test(document.querySelector("#nowh").textContent));
+    await page.evaluate(() => { window.__robot.glide = null; });
+    await page.tap("#listen");
+    await page.waitForFunction(() => window.psaltika.state().k >= 2 && /точно/.test(document.querySelector("#nowh").textContent));
+    for (const [width, height] of [[320, 568], [844, 390], [390, 700]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const cv = document.querySelector("#exlad");
+        return cv.clientWidth > 100 && Math.abs(cv.width - cv.clientWidth * 2) <= 2;
+      }, null, { timeout: 2500 });
+      const inside = await page.evaluate(() => ["#go", "#exlad", "#nown", "#sheet"].every(sel => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 && r.height > 0;
+      }));
+      check("touch example, graph and controls stay visible at " + width + "×" + height, inside);
+      await shot(page, "touch-" + width);
+    }
+    await page.tap("#go");
+    await idle(page, 5000);
+    check("touch stop ends the demo without an award", await page.evaluate(() => !localStorage.getItem("psaltika3:progress")));
+    check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
+    await close();
+  },
+
   async mobile() {
     const { page, errors, close } = await open({ mode: "coach" }, { width: 390, height: 800 });
     for (const t of ["ex", "lad", "voice", "ear", "set"]) {
@@ -477,7 +591,9 @@ const scenarios = {
       const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
       check("nothing overflows the screen", over[0] <= 1 && over[1] <= 1, over.join(","));
       const big = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById("nown")).fontSize));
-      check("the note is drawn large", big >= 64, big + "px");
+      check("the target is readable without crowding the graph", big >= 40 && big <= 56, big + "px");
+      const graph = await page.locator("#exlad").boundingBox();
+      check("the pitch ladder fills at least 40% of the row", graph.width >= 0.4 * (await page.locator(".studio .stage").boundingBox()).width, graph.width + "px");
       await shot(page, "focus-ex");
       await page.click("#exfsx");
       check("✕ closes the view, singing goes on", !(await focused(page)) && (await page.evaluate(() => window.psaltika.state().running)));
@@ -683,6 +799,7 @@ const scenarios = {
     await page.waitForFunction(() => window.psaltika.state().k >= 5, null, { timeout: 30000 });
     await page.click("#ldstop");
     await idle(page, 5000);
+    check("a stopped drill earns no stars", !(await page.locator("#ldreward .stars").count()));
     check("ladder: a stopped drill can still be continued", /нота 6 от 15/.test(await text(page, "#ldresume")), String(k));
     // the exercise note by note
     await page.click('#tabs button[data-t="ex"]');
@@ -702,6 +819,7 @@ const scenarios = {
     await page.click("#go");
     await idle(page, 5000);
     const r2 = await text(page, "#resume");
+    check("partial step runs earn no points", !(await page.locator("#reward .stars").count()));
     check("note by note: „■ Край“ shows the results and keeps the run", /нота 4 от/.test(r2) && (await page.locator("#res").isVisible()), r2);
     check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
     await close();

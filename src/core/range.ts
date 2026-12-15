@@ -95,3 +95,17 @@ export function lowDrill(goal: number): number[] {
   for (let d = goal + 1; d <= 0; d++) out.push(d);
   return out;
 }
+
+/** A single sustained Ни. Ignore brief dropouts and a few outliers but never
+ * average together different notes or join singing across a long pause. */
+export function stableNi(frames: { hz: number; t: number; conf: number }[]): number | null {
+  if (!frames.length) return null;
+  const end = frames[frames.length - 1].t;
+  const voiced = frames.filter(f => f.t >= end - 1.8 && f.hz > 0 && f.conf >= 0.8);
+  if (!voiced.length || end - voiced.at(-1)!.t > 0.08 || end - voiced[0].t < 1.6) return null;
+  if (voiced.some((f, i) => i > 0 && f.t - voiced[i - 1].t > 0.12)) return null;
+  const hz = voiced.map(f => f.hz).sort((a, b) => a - b);
+  const mid = hz[hz.length >> 1];
+  const span = 1200 * Math.log2(hz[Math.floor(0.9 * hz.length)] / hz[Math.floor(0.1 * hz.length)]);
+  return span <= 90 && mid >= 60 && mid <= 400 ? Math.round(mid * 10) / 10 : null;
+}

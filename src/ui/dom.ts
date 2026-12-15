@@ -38,11 +38,10 @@ export function colours(): void {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden";
   document.body.appendChild(probe);
-  for (const k of ["bg", "ink", "mut", "line", "card", "gold", "ok", "warn"]) {
+  for (const k of ["bg", "ink", "mut", "line", "card", "red", "gold", "ok", "warn"]) {
     probe.style.color = "var(--" + k + ")";
     COL[k] = getComputedStyle(probe).color;
   }
-  COL.red = "#c23b22";
   probe.remove();
 }
 

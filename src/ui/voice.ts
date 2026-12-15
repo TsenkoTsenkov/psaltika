@@ -4,9 +4,9 @@
  */
 import { MIC_LOST, MIC_MSG, mic, type MicFrame } from "../audio/mic";
 import { ctx, heard, tone } from "../audio/synth";
-import { adviseNi, measureRange, type NiAdvice } from "../core/range";
+import { adviseNi, measureRange, stableNi, type NiAdvice } from "../core/range";
 import { centsOf, degName, hzToMidi, western } from "../core/scale";
-import { $, COL, colours, esc, fit, FONT, median, msg, signed } from "./dom";
+import { $, COL, colours, esc, fit, FONT, msg, setText, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { freeHint, setLevel, setNeedle } from "./feedback";
 import { profile, S, save, setProfile } from "./state";
@@ -15,7 +15,7 @@ import { trackMic } from "./telemetry";
 interface Tuner {
   raf: number;
   last: number;
-  niBuf: number[] | null;
+  niBuf: { from: number; frames: MicFrame[] } | null;
   range: { t0: number; frames: MicFrame[] } | null;
 }
 let tun: Tuner | null = null;
@@ -164,7 +164,7 @@ async function startMic(): Promise<boolean> {
   tun = t;
   mic.onSettled = (f) => {
     if (t.range) t.range.frames.push(f);
-    if (t.niBuf && f.hz > 0 && f.conf > 0.8) t.niBuf.push(f.hz);
+    if (t.niBuf && f.t >= t.niBuf.from) t.niBuf.frames.push(f);
   };
   $("tgo").textContent = "■ Спри микрофона";
   $("tgo").classList.remove("pri");
@@ -185,16 +185,32 @@ async function startMic(): Promise<boolean> {
         $("tuo").textContent = h.where + " · " + w.letter + " (" + w.bg + ")";
         $("tut").textContent = f.hz.toFixed(1) + " Hz";
       }
-    } else setNeedle($("tundl"), null);
+    } else {
+      setNeedle($("tundl"), null);
+      if (ts - t.last > 350) {
+        setText($("tun"), "—");
+        setText($("tuh"), "");
+        setText($("tuo"), "");
+        setText($("tut"), mic.stalled() ? "Няма сигнал от микрофона" :
+          f && f.rms > 0.008 ? "Чувам звук. Задръж един тон." : "Слушам…");
+      }
+    }
     ladder(c);
-    if (t.niBuf && t.niBuf.length > 180) {
-      S.ni = Math.round(median(t.niBuf) * 10) / 10;
-      t.niBuf = null;
-      save();
-      onNiChanged();
-      const w = western(S.ni);
-      msg(`Ни е зададено на ${S.ni} Hz (${w.letter}).`, "tmsg", true);
-      renderAdvice();
+    if (t.niBuf) {
+      const elapsed = heard(ts) - t.niBuf.from;
+      const ni = elapsed > 1.6 ? stableNi(t.niBuf.frames) : null;
+      if (ni != null) {
+        t.niBuf = null;
+        S.ni = ni;
+        save();
+        onNiChanged();
+        const w = western(S.ni);
+        msg(`Ни е зададено на ${S.ni} Hz (${w.letter}).`, "tmsg", true);
+        renderAdvice();
+      } else if (elapsed > 8) {
+        t.niBuf = null;
+        msg("Не открих устойчив тон между 60 и 400 Hz. Ни остава без промяна. Опитай пак с равен тон.", "tmsg");
+      }
     }
     if (t.range) {
       const left = RANGE_SEC - (heard(ts) - t.range.t0);
@@ -229,7 +245,11 @@ export function stopVoice(): void {
   stopIson();
   if (!tun) return;
   cancelAnimationFrame(tun.raf);
+  if (tun.niBuf || tun.range) msg("", "tmsg");
   tun = null;
+  $("tut").textContent = "Свободно пеене";
+  $("tun").textContent = "—";
+  $("tuh").textContent = $("tuo").textContent = "";
   mic.stop();
   $("tgo").textContent = "● Включи микрофона";
   $("tgo").classList.add("pri");
@@ -252,6 +272,10 @@ export function initVoice(changed: () => void): void {
     else void startMic();
   };
   $("tison").onclick = () => {
+    if (tun?.range || tun?.niBuf) {
+      msg("Изчакай измерването да приключи. Исонът може да промени резултата.", "tmsg");
+      return;
+    }
     const a = ctx(true);
     if (ison) stopIson();
     else {
@@ -262,7 +286,11 @@ export function initVoice(changed: () => void): void {
   };
   $("setni").onclick = async () => {
     if (!(await startMic()) || !tun) return;
-    tun.niBuf = [];
+    stopIson();
+    tun.range = null;
+    $("rgo").textContent = "● Измери обхвата (12 s)";
+    drawRange();
+    tun.niBuf = { from: heard() + 0.15, frames: [] };
     msg("Пей спокойно тона, който искаш да е Ни, около 2 секунди…", "tmsg");
   };
   $("rgo").onclick = async () => {
@@ -273,6 +301,8 @@ export function initVoice(changed: () => void): void {
       return;
     }
     if (!(await startMic()) || !tun) return;
+    stopIson();
+    tun.niBuf = null;
     tun.range = { t0: heard(), frames: [] };
     $("rgo").textContent = "■ Откажи";
     msg("Плъзни гласа на „а“ бавно от най-ниското удобно до най-високото и обратно…", "tmsg");

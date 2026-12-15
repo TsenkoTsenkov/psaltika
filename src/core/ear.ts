@@ -48,14 +48,14 @@ export function pitchQuestion(cents: number, rnd: () => number = Math.random): {
  * Notes for "which note is it", from Ни to Ни′. Early rounds keep to Ни, Га, Ди, Ни′ (the
  * pillars), then the whole octave. No note twice in a row.
  */
-export function noteQuestions(n: number, rnd: () => number = Math.random): number[] {
+export function noteQuestions(n: number, rnd: () => number = Math.random, review: number[] = []): number[] {
   const out: number[] = [];
   const easy = [0, 3, 4, 7];
   while (out.length < n) {
     const pool = out.length < Math.min(4, n / 2) ? easy : [0, 1, 2, 3, 4, 5, 6, 7];
-    const d = pool[Math.floor(rnd() * pool.length)];
-    if (d === out[out.length - 1]) continue;
-    out.push(d);
+    const choices = pool.filter(d => d !== out.at(-1));
+    const due = review.find(d => choices.includes(d) && !out.includes(d));
+    out.push(due ?? choices[Math.floor(rnd() * choices.length)]);
   }
   return out;
 }

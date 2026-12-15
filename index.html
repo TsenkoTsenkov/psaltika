@@ -3,56 +3,83 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#c23b22">
+<meta name="theme-color" content="#9e3734">
 <title>Псалтика: упражнения</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c23b22'/%3E%3Cpath d='M7 20c5-9 13-9 18 0' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="/mark.svg">
 </head>
 <body>
-<div class="wrap">
-<h1>Псалтика: упражнения</h1>
-<p class="sub intro">Четене на невми с тактуване. Пееш, а приложението слуша, казва къде грешиш и те връща на реда, докато стане чисто.</p>
-<div class="game" id="game"></div>
-<nav id="tabs">
-  <button data-t="ex" class="act">Упражнение</button>
-  <button data-t="lad">Стълбица</button>
-  <button data-t="voice">Глас</button>
-  <button data-t="ear">Слух</button>
-  <button data-t="tap">Тактуване</button>
-  <button data-t="signs">Знаци</button>
-  <button data-t="set">Настройки</button>
+<header class="top">
+<div class="mast">
+<h1><img src="/mark.svg" width="38" height="42" alt="">Псалтика</h1>
+<nav id="tabs" aria-label="Основно меню">
+  <button data-t="ex" data-icon="book" class="act" aria-current="page"><span class="long">Упражнение</span><span class="short">Урок</span></button>
+  <button data-t="lad" data-icon="stairs">Стълбица</button>
+  <button data-t="voice" data-icon="mic">Глас</button>
+  <button data-t="ear" data-icon="ear">Слух</button>
+  <button data-t="tap" data-icon="tempo"><span class="long">Тактуване</span><span class="short">Ритъм</span></button>
+  <button data-t="signs" data-icon="music">Знаци</button>
+  <button data-t="set" data-icon="settings" title="Настройки" aria-label="Настройки"><span>Настройки</span></button>
 </nav>
+<button id="collection" data-collection="" title="Постижения" aria-label="Постижения"></button>
+<button id="streak" aria-controls="game" title="Напредък и дневна мисия"></button>
+</div>
+</header>
+<div class="wrap">
+<div class="rail">
+  <aside id="game" aria-label="Напредък"></aside>
+  <aside class="panel tip"><h2 data-icon="light">Съвет за урока</h2><p id="method"></p><p id="tip"></p></aside>
+</div>
 
 <section id="t-ex">
   <div class="fbar"><b id="exfst"></b><button id="exfsx" aria-label="Затвори цял екран">✕</button></div>
-  <div class="row">
-    <div style="flex:3 1 220px"><label for="pick">Упражнение</label><select id="pick"></select></div>
-    <div><label for="mode">Режим</label><select id="mode"><option value="coach">Урок с поправки</option><option value="loop">В цикъл, с оценка на всеки опит</option><option value="time">В такт, цялото</option><option value="step">Нота по нота (без време)</option></select></div>
-    <div style="flex:0 1 110px"><label for="bpm">Темпо</label><input id="bpm" type="number" min="30" max="160" step="2"></div>
-    <div><label for="met">Метроном</label><select id="met"><option value="all">през цялото време</option><option value="fade">спира след 2 такта</option><option value="none">само отброяване</option></select></div>
+  <div class="ex-title">
+    <div>
+      <label id="exnum" for="pick">Упражнение</label>
+      <div class="picker">
+        <span id="extitle" aria-hidden="true"></span><span data-icon="down"></span>
+        <select id="pick"></select>
+      </div>
+    </div>
+    <div class="switch-ex">
+      <button id="prevEx" data-icon="left" aria-label="Предишно упражнение"></button>
+      <button id="nextEx" data-icon="right" aria-label="Следващо упражнение"></button>
+    </div>
+  </div>
+  <div class="setup">
+    <div><label for="mode">Режим</label><select id="mode"><option value="coach">Урок с поправки</option><option value="loop">В цикъл</option><option value="time">В такт</option><option value="step">Нота по нота</option></select></div>
+    <div><label for="bpm">Темпо · BPM</label><div class="stepper"><button id="slower" data-icon="minus" aria-label="По-бавно"></button><input id="bpm" type="number" min="30" max="160" step="2"><button id="faster" data-icon="plus" aria-label="По-бързо"></button></div></div>
+    <div><label for="met">Метроном</label><select id="met"><option value="all">През цялото време</option><option value="fade">Спира след 2 такта</option><option value="none">Само отброяване</option></select></div>
     <div><label for="nisel">Височина на Ни</label><select id="nisel"></select></div>
   </div>
+  <div class="studio">
   <div class="stage">
     <div class="hand"><canvas id="hand"></canvas></div>
     <div class="now">
       <div class="t" id="nowt">Готов</div>
-      <div class="n" id="nown">—</div>
+      <div class="reference"><div class="n" id="nown">—</div><button id="first-tone" data-icon="volume" aria-label="Чуй началния тон" title="Чуй началния тон"></button></div>
       <div class="h" id="nowh">&nbsp;</div>
       <div class="needle"><b></b><i id="ndl"></i></div>
+      <div class="ticks" aria-hidden="true"><span>−100</span><span>−50</span><span>0</span><span>+50</span><span>+100</span></div>
+      <div class="live-plot"><canvas id="trail" aria-label="Последните четири секунди. Златната линия е целта, цветната е твоят глас."></canvas>
+        <div><span>Цел</span><span>Глас</span></div>
+      </div>
       <div class="lvl" title="Сила на микрофона"><i id="lvl"></i></div>
     </div>
-    <div class="lad" title="Стълбицата: къде е гласът ти спрямо нотата"><canvas id="exlad"></canvas></div>
+    <div class="lad" title="Стълбицата: къде е гласът ти спрямо нотата"><canvas id="exlad" aria-label="Стълбица с текущата цел и движението на гласа"></canvas></div>
   </div>
   <div class="ctl main" id="exctl">
-    <button class="pri" id="go">● Пей</button>
+    <button id="warmup"></button>
+    <button class="pri" id="go">Пей</button>
     <button id="resume" class="pri hide"></button>
-    <button id="listen">▶ Чуй</button>
+    <button id="listen" data-icon="play">Чуй</button>
     <button id="skip" class="hide">Пропусни</button>
     <button id="again" class="hide">Пак този ред</button>
-    <button id="exfs" class="fsb" title="Цял екран: голяма нота и невми" aria-label="Цял екран">⛶</button>
+    <button id="exfs" class="fsb" title="Цял екран: голяма нота и невми" aria-label="Цял екран" data-icon="full"></button>
   </div>
   <div class="ctl tg">
-    <button id="guide"></button><button id="isonx"></button><button id="metx"></button><button id="names"></button><button id="hp"></button>
-    <label class="filebtn">⇪ Оцени запис<input type="file" id="file" accept="audio/*,video/*"></label>
+    <button id="guide"></button><button id="isonx"></button><button id="metx"></button><button id="hp"></button>
+    <label class="filebtn" data-icon="upload" title="Оцени запис"><span>Оцени запис</span><input aria-label="Оцени запис" type="file" id="file" accept="audio/*,video/*"></label>
+  </div>
   </div>
   <div class="msg" id="msg"></div>
   <div class="coach hide" id="coach">
@@ -62,8 +89,10 @@
     <div class="v" id="cv"></div>
     <ul id="csay"></ul>
   </div>
-  <p class="hint" id="exinfo"></p>
+  <div class="section-title"><h2 data-icon="music">Невми</h2><button id="names"></button></div>
   <div class="sheet" id="sheet"></div>
+  <p class="hint" id="exinfo"></p>
+  <div class="chart-title"><h2 data-icon="wave">Височина на гласа</h2><span><i></i>Цел</span><span><i></i>Глас</span></div>
   <div class="fig"><canvas id="roll"></canvas></div>
   <p class="hint">Правоъгълниците са целта, а линията е гласът ти (зелено = точно). Жълтите вертикални линии са първият удар на такта.</p>
   <div id="res" class="hide">
@@ -99,12 +128,13 @@
     <div id="dsumbox" class="hide"><textarea id="dsum" rows="10" readonly aria-label="Резюме"></textarea></div>
     <p class="hint">Пазят се последните 80 опита в този браузър. JSON съдържа всичко (височината 100 пъти в секунда), може да се отвори пак тук или да се даде за анализ. Резюмето е кратък текст с числата.</p>
   </div>
-  <h2>История на опитите</h2>
+  <h2 data-icon="history">История на опитите</h2>
   <div class="scroll"><table><thead><tr><th class="tl">Кога</th><th class="tl">Режим</th><th>Темпо</th><th>Точни ноти</th><th>Ср. отклонение</th><th>Навреме</th><th>Ср. изместване</th></tr></thead><tbody id="hist"></tbody></table></div>
   <p class="hint">Близки резултати опит след опит значат, че пееш постоянно. Изместване + значи закъснение, − значи избързване.</p>
 </section>
 
 <section id="t-lad" class="hide">
+  <h2 class="page-title">Стълбица</h2>
   <div class="fbar"><b>Стълбица</b><button id="ladfsx" aria-label="Затвори цял екран">✕</button></div>
   <p class="sub">От Ни до Ни′ без грешка. Вдясно е стълбицата: златната лента е основната октава, точката е гласът ти. Ако точката е извън лентата, пееш в друга октава.</p>
   <div class="split">
@@ -117,7 +147,7 @@
         <div class="needle"><b></b><i id="ldndl"></i></div>
         <div class="lvl"><i id="ldlvl"></i></div>
       </div>
-      <div class="ctl main"><button id="ldresume" class="pri hide"></button><button id="ldstop" class="hide">■ Спри</button><button id="ldskip" class="hide">Пропусни нотата</button><button id="ldison"></button><button id="ladfs" class="fsb" title="Цял екран" aria-label="Цял екран">⛶</button></div>
+      <div class="ctl main"><button id="ldresume" class="pri hide"></button><button id="ldstop" class="hide">■ Спри</button><button id="ldskip" class="hide">Пропусни нотата</button><button id="ldison"></button><button id="ladfs" class="fsb" title="Цял екран" aria-label="Цял екран" data-icon="full"></button></div>
       <div class="msg" id="ldmsg"></div>
       <div class="drills" id="drills"></div>
       <div id="ldres" class="hide">
@@ -135,6 +165,7 @@
 </section>
 
 <section id="t-voice" class="hide">
+  <h2 class="page-title">Глас</h2>
   <p class="sub">Приложението слуша гласа ти, показва в коя октава пееш и предлага къде да е твоето Ни.</p>
   <div class="split">
     <div>
@@ -172,12 +203,14 @@
 </section>
 
 <section id="t-ear" class="hide">
+  <h2 class="page-title">Слух</h2>
   <p class="sub">Слух без пеене. Който чува малка разлика, чува и собствената си грешка. Отговаряш с бутоните, приложението свири.</p>
   <div class="drills" id="eargames">
     <div class="drill"><b>По-високо или по-ниско?<span class="badge" id="earb-pitch"></span></b><p>Два тона един след друг. Второто по-високо ли е, или по-ниско? Разликата се смалява, докато стане трудно: така се мери колко фино чуваш. Цел: под 17 цента (1 мория).</p><button data-ear="pitch" class="pri">● Започни</button></div>
     <div class="drill"><b>Коя нота е?<span class="badge" id="earb-note"></span></b><p>Чуваш Ни, после една нота от Ни до Ни′. Познай коя е. Ако сгрешиш, чуваш твоя отговор и после вярната нота.</p><button data-ear="note" class="pri">● Започни</button></div>
   </div>
   <div id="earbox" class="hide">
+    <div id="rounds" aria-hidden="true"></div><div id="combo" role="status"></div>
     <div class="now" style="height:auto;padding:16px">
       <div class="t" id="eart"></div>
       <div class="n" id="earq">—</div>
@@ -190,6 +223,7 @@
 </section>
 
 <section id="t-tap" class="hide">
+  <h2 class="page-title">Тактуване</h2>
   <p class="sub">Тренировка за вътрешен метроном. Тактуваш с ръка и почукваш всеки удар (бутонът долу или клавиш интервал). Метрономът свири няколко такта, после млъква, а ти продължаваш сам.</p>
   <div class="row">
     <div><label for="tmeter">Такт</label><select id="tmeter"><option value="2">2 удара: долу, горе</option><option value="3">3 удара: долу, дясно, горе</option><option value="4">4 удара: долу, ляво, дясно, горе</option></select></div>
@@ -212,6 +246,7 @@
 </section>
 
 <section id="t-signs" class="hide">
+  <h2 class="page-title">Знаци</h2>
   <p class="sub">Всеки знак е относителен: казва колко стъпки от предишната нота. Мартирията (в червено) показва на коя нота си и не се пее. Под всеки знак има бутон „▶ Чуй“.</p>
 
   <h3>Какво представляват знаците</h3>
@@ -273,6 +308,7 @@
 </section>
 
 <section id="t-set" class="hide">
+  <h2 class="page-title">Настройки</h2>
   <div class="row">
     <div><label for="nisel2">Височина на Ни</label><select id="nisel2"></select></div>
     <div><label for="ni">Ни (Hz), точна стойност. 138.6 = C♯3. В раздел „Глас“ можеш да го измериш</label><input id="ni" type="number" step="0.1" min="60" max="400"></div>
@@ -291,6 +327,12 @@
     <div><label for="passes">Чисти изпълнения подред, за да продължиш</label><select id="passes"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
     <div><label for="demo">След грешка</label><select id="demo"><option value="1">първо изсвири реда, после пея</option><option value="0">направо повтарям</option></select></div>
   </div>
+  <h2>Преди упражнението</h2>
+  <div class="row">
+    <div><label for="cue">Начален тон при избор на упражнение</label><select id="cue"><option value="1">Свири автоматично</option><option value="0">Само с бутона за звук</option></select></div>
+    <div><label for="warm">Разпяване с микрофон без оценка</label><select id="warm"><option value="1">Автоматично при дадено разрешение</option><option value="0">Само с „Разпей се“</option></select></div>
+  </div>
+  <p class="hint">Разпяването трае до 90 секунди. Не се пазят записи или опити. Докосни микрофона, за да го спреш.</p>
   <h2>Екран</h2>
   <div class="row">
     <div><label for="focusm">Цял екран, докато пееш (голяма нота и невми, без настройките)</label><select id="focusm"><option value="auto">само на телефон</option><option value="always">винаги</option><option value="never">никога (бутонът ⛶ остава)</option></select></div>
@@ -311,6 +353,40 @@
 </section>
 <div class="pop" id="pop"></div>
 </div>
+<div id="notice" role="status"></div>
+<dialog id="album" aria-labelledby="album-title">
+  <div class="album-title">
+    <h2 id="album-title" data-icon="trophy">Постижения</h2><b id="album-total"></b>
+    <button id="album-close" aria-label="Затвори">✕</button>
+  </div>
+  <div class="filters">
+    <input id="album-search" type="search" aria-label="Търси постижение" placeholder="Търси герой или задача">
+    <select id="album-group" aria-label="Раздел">
+      <option value="">Всички раздели</option><option value="path">Напредък</option>
+      <option value="ex">Упражнения</option><option value="lad">Стълбица</option><option value="ear">Слух</option>
+    </select>
+    <select id="album-status" aria-label="Статус">
+      <option value="">Всички</option><option value="earned">Отключени</option><option value="locked">Заключени</option>
+    </select>
+  </div>
+  <div class="gallery">
+    <div id="feature" aria-live="polite"></div>
+    <div class="pages">
+      <div id="grid"></div>
+      <div class="pages-nav">
+        <button id="album-prev" data-icon="left" aria-label="Предишна страница"></button>
+        <span id="page-no" aria-live="polite"></span>
+        <button id="album-next" data-icon="right" aria-label="Следваща страница"></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="miniature" aria-labelledby="miniature-title" aria-describedby="miniature-story">
+  <button id="miniature-close" aria-label="Затвори портрета">✕</button>
+  <div id="miniature-art"></div>
+  <h2 id="miniature-title"></h2>
+  <p id="miniature-story"></p>
+</dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -11,7 +11,8 @@ import { focusEnd, focusStart } from "./focus";
 import { $, colours, esc, mean, msg, sdev, signed } from "./dom";
 import { drawLadder } from "./draw";
 import { liveHint, setLevel, setNeedle } from "./feedback";
-import { addLadder, LADDER, LS, micOpts, S } from "./state";
+import { reviewDrill, stepClean } from "../core/review";
+import { due, rememberVoice, addLadder, LADDER, LS, micOpts, S } from "./state";
 import { KEEP_MS, newest, readSlots, validStepSave, type StepSave } from "../core/progress";
 import { award, bestText, PROG, setLow } from "./game";
 import { StepRunner, type StepResult } from "./step";
@@ -60,6 +61,8 @@ export function weakDegrees(): number[] {
 }
 
 function weakDrill(): number[] {
+  const review = due("voice");
+  if (review.length) return reviewDrill(review);
   let w = weakDegrees().slice(0, 2);
   // nothing measured yet: the two narrow steps of the scale are where beginners slip
   if (!w.length) w = [2, 6];
@@ -161,14 +164,18 @@ function restoreRes(): void {
 
 export function renderLadder(): void {
   showResume();
-  const weak = new Set(weakDegrees());
+  const review = due("voice");
+  const weak = new Set(review.length ? review : weakDegrees());
   const saved = readSaved();
   $("drills").innerHTML = DRILLS.map((d) => {
     let extra = d.id === "weak" && weak.size ? `<span class="badge">${[...weak].slice(0, 2).map(degName).join(", ")}</span>` : "";
     if (d.id === "low" && PROG.low != null) extra += `<span class="badge">рекорд ${esc(degName(PROG.low))}</span>`;
     if (bestText("lad:" + d.id)) extra += `<span class="badge st">${bestText("lad:" + d.id)}</span>`;
     const again = !!saved[d.id] && !!drillOf(saved[d.id]);
-    return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(d.t)}</p><button data-drill="${d.id}" class="pri"${again ? ' title="Започва отначало. Запазеното досега се губи."' : ""}>${again ? "↺ Отначало" : "● Започни"}</button></div>`;
+    const guidance = d.id === "weak" && review.length
+      ? "Подходи към всяка нота от различни посоки. Уцели я от първия път, за да удължиш времето до следващия преговор."
+      : d.t;
+    return `<div class="drill"><b>${esc(d.n)}${extra}</b><p>${esc(guidance)}</p><button data-drill="${d.id}" class="pri"${again ? ' title="Започва отначало. Запазеното досега се губи."' : ""}>${again ? "↺ Отначало" : "● Започни"}</button></div>`;
   }).join("");
   $("ldtab").innerHTML = UP.map((d) => {
     const s = LADDER[d];
@@ -265,7 +272,7 @@ async function start(d: Drill, from?: LadSave): Promise<void> {
       renderLadder();
       if (paused && savedProgress()) msg("Спряно, защото излезе от страницата. Продължаваш оттам, където беше, с бутона „▶ Продължи“.", "ldmsg");
       else if (res.some((r) => !r.skipped)) {
-        results(res, d);
+        results(res, d, aborted);
         keepRes(d);
       }
     },
@@ -299,7 +306,7 @@ function compare(): void {
   msg("Свири: " + bad.map((r) => degName(r.deg) + " (твоето, после вярното)").join(", ") + ".", "ldmsg", true);
 }
 
-function results(res: StepResult[], d: Drill): void {
+function results(res: StepResult[], d: Drill, aborted: boolean): void {
   lastRes = res;
   const ok = res.filter((r) => !r.skipped && r.first != null);
   if (!ok.length) return;
@@ -343,8 +350,14 @@ function results(res: StepResult[], d: Drill): void {
     .slice(0, 3);
   if (worst.length) cards.push([worst.map((x) => NAMES[x.k] + " " + signed(x.m)).join(", "), "Ноти, които кацат встрани (цента)", "y"]);
   $("ldcards").innerHTML = cards.map(([v, l, c]) => `<div class="card"><div class="v ${c}">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
-  $("ldreward").innerHTML = award("lad:" + d.id, scoreSteps(res, S.ptol)).html;
+  if (!aborted) rememberVoice(ok.map(r => ({ deg: r.deg, ok: stepClean(r, S.ptol) })));
+  $("ldreward").innerHTML = aborted ? "" : award("lad:" + d.id, scoreSteps(res, S.ptol), { landings: direct }).html;
+  renderLadder();
   $("ldres").classList.remove("hide");
+  if (aborted) {
+    msg("Междинен резултат. Продължи упражнението, за да спечелиш точки.", "ldmsg");
+    return;
+  }
   if (d.id === "low") {
     const reached = ok.filter((r) => !r.octave).map((r) => r.deg);
     const lowest = reached.length ? Math.min(...reached) : null;

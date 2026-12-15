@@ -8,7 +8,9 @@ import { score, scoreThreshold } from "../core/game";
 import { degName, hzOfCents, hzOfDeg } from "../core/scale";
 import { $, esc } from "./dom";
 import { award, bestText } from "./game";
-import { S } from "./state";
+import { due, rememberEar, S } from "./state";
+import { reask } from "../core/review";
+import { track } from "./telemetry";
 
 const PITCH_ROUNDS = 16;
 const NOTE_ROUNDS = 10;
@@ -18,6 +20,22 @@ type Game =
   | { kind: "note"; qs: number[]; i: number; right: number; wait: boolean };
 let g: Game | null = null;
 let timer = 0;
+let combo = 0;
+let longest = 0;
+
+function progress(ok?: boolean): void {
+  if (!g) return;
+  const total = g.kind === "pitch" ? PITCH_ROUNDS : NOTE_ROUNDS;
+  if (ok == null) {
+    combo = longest = 0;
+    $("rounds").innerHTML = "<i></i>".repeat(total);
+  } else {
+    combo = ok ? combo + 1 : 0;
+    longest = Math.max(combo, longest);
+    $("rounds").children[g.i].className = ok ? "hit" : "miss";
+  }
+  $("combo").textContent = combo > 1 ? `✦ ${combo} верни поред` : "";
+}
 
 export const earBusy = (): boolean => !!g;
 
@@ -70,6 +88,10 @@ function ask(): void {
     $("earh").textContent = "Първо е Ни, после нотата. Коя е?";
   }
   $("earh").className = "h";
+  $("earbtns").querySelectorAll("button").forEach(b => {
+    b.disabled = false;
+    b.classList.remove("correct-answer", "wrong-answer");
+  });
   playQ();
 }
 
@@ -86,7 +108,9 @@ function answer(a: string): void {
   } else {
     const want = g.qs[g.i];
     ok = +a === want;
+    rememberEar(want, ok);
     if (ok) g.right++;
+    else reask(g.qs, g.i, want);
     $("earq").textContent = degName(want);
     $("earh").textContent = ok ? "вярно ✓" : "не, беше " + degName(want) + ". Чуй разликата: твоето, после вярното.";
     // let the ear compare the wrong answer with the right one
@@ -98,6 +122,13 @@ function answer(a: string): void {
       ]);
   }
   $("earh").className = "h " + (ok ? "g" : "r");
+  const answerKey = g.kind === "note" ? String(g.qs[g.i]) : g.q.diff > 0 ? "up" : "down";
+  $("earbtns").querySelectorAll("button").forEach(b => {
+    b.disabled = true;
+    if (b.dataset.a === answerKey) b.classList.add("correct-answer");
+    else if (b.dataset.a === a) b.classList.add("wrong-answer");
+  });
+  progress(ok);
   g.i++;
   const total = g.kind === "pitch" ? PITCH_ROUNDS : NOTE_ROUNDS;
   timer = window.setTimeout(() => (g && g.i >= total ? finish() : ask()), ok ? 900 : g.kind === "note" ? 3600 : 1500);
@@ -115,7 +146,9 @@ function finish(): void {
     s = score((100 * g.right) / g.qs.length);
     text = `Позна ${g.right} от ${g.qs.length}. ` + (g.right === g.qs.length ? "Знаеш къде е всяка нота спрямо Ни." : "Пей наум стълбицата от Ни до нотата, ако не я познаваш веднага.");
   }
-  const r = award("ear:" + g.kind, s);
+  track("ear", { kind: g.kind, score: s.points, longest });
+  text += ` Най-добра серия от верни отговори: ${longest}.`;
+  const r = award("ear:" + g.kind, s, { combo: longest, answers: g.kind === "note" ? g.right : g.st.right });
   $("earres").innerHTML = r.html + `<p>${esc(text)}</p>`;
   stopEar();
   renderEarBadges();
@@ -132,10 +165,11 @@ export function stopEar(): void {
 function start(kind: "pitch" | "note"): void {
   stopEar();
   ctx(true);
-  g = kind === "pitch" ? { kind, st: new Staircase(), q: { base: 0, diff: 0 }, i: 0, wait: false } : { kind, qs: noteQuestions(NOTE_ROUNDS), i: 0, right: 0, wait: false };
+  g = kind === "pitch" ? { kind, st: new Staircase(), q: { base: 0, diff: 0 }, i: 0, wait: false } : { kind, qs: noteQuestions(NOTE_ROUNDS, Math.random, due("ear")), i: 0, right: 0, wait: false };
   $("earres").innerHTML = "";
   $("eargames").classList.add("hide");
   $("earbox").classList.remove("hide");
+  progress();
   buttons();
   ask();
 }
