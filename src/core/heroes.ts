@@ -64,9 +64,10 @@ export interface Hero {
 }
 
 /** Rotate the cast so each goal in a family reveals a different companion.
+ * Offsets also keep first-session bonuses distinct from the opening drills.
  * The activity and threshold still identify the award in saved profiles. */
 export function heroFor(family: number, tier: number): Hero {
-  const index = (family + [0, 11, 23, 35, 43][tier]) % cast.length;
+  const index = (family + [0, 15, 22, 29, 36][tier]) % cast.length;
   const [name, story] = cast[index];
   return { name, story, aura: auras[tier], index };
 }

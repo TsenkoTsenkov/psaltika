@@ -42,6 +42,16 @@ describe("achievement collection", () => {
     }
   });
 
+  it("gives different companions for the opening activities and their first-session bonuses", () => {
+    for (const id of ["ex:lad1", "lad:up", "ear:note", "ear:pitch"]) {
+      const p = emptyProgress();
+      const details = id.startsWith("ear:") ? { combo: 16, answers: 16 } : { landings: 15 };
+      addRun(p, id, score(100), new Date(), details);
+      const earned = achievements(p).filter(a => a.earned);
+      expect(new Set(earned.map(a => a.hero?.name)).size).toBe(earned.length);
+    }
+  });
+
   it("recognises older records without replay and never removes a previously earned tier", () => {
     const p = emptyProgress();
     p.best["ex:lad1"] = 91;
