@@ -1,37 +1,38 @@
-/** Miniature designs inspired by the Orthodox tradition. The dedication
- * is a title, not a claim that the pictured building or object is a relic.
- * Bulgarian names: https://bg-patriarshia.bg/calendar/2026
- * https://bg-patriarshia.bg/bul-saints and https://bg-patriarshia.bg/news/izleze-ot-pechat-broy-21-na-tsarkoven-vestnik--5
+/** Bulgarian ecclesiastical forms, in the order of the four 4 × 3 panels.
+ * https://bg-patriarshia.bg/calendar/2026
+ * https://bg-patriarshia.bg/bul-saints
  * https://www.oca.org/saints/lives/2025/09/07/100454-venerable-cassiani-the-hymnographer
+ * Keep this order stable. Progress is keyed separately by activity and goal.
  */
 const saints = [
-  "Йоан Кукузел", "Роман Сладкопевец", "Касия Песнописка", "Йоан Дамаскин",
-  "Козма Маюмски", "Андрей Критски", "Йосиф Песнописец", "Ефрем Сириец",
-  "Теодор Студит", "Теофан Начертани", "Йоан Златоуст", "Василий Велики",
-  "Григорий Богослов", "Йоан Рилски", "Петка Търновска", "Климент Охридски",
-  "Наум Охридски", "Кирил Философ", "Методий", "Борис-Михаил",
-  "Евтимий Търновски", "Софроний Врачански", "Гавриил Лесновски", "Злата Мъгленска",
-  "Николай Мирликийски", "Спиридон Тримитунтски", "Атанасий Велики", "Игнатий Богоносец",
-  "Йоан Кръстител", "ап. Петър", "ап. Павел", "ап. Андрей Първозвани",
-  "ев. Лука", "ев. Марк", "ев. Матей", "Йоан Богослов",
-  "Мария Магдалина", "Нина", "Елена", "Константин Велики",
-  "Екатерина", "Варвара", "Марина", "Татяна Римска",
-  "Георги Победоносец", "Димитър Солунски", "Пантелеймон", "Трифон",
+  // Panel 0
+  "Преподобни Йоан Кукузел", "Преподобни Роман Сладкопевец", "Преподобна Касия Песнописка", "Преподобни Йоан Дамаскин",
+  "Преподобни Козма Маюмски", "Св. Андрей Критски", "Преподобни Йосиф Песнописец", "Преподобни Ефрем Сириец",
+  "Преподобни Теодор Студит", "Св. Теофан Начертани", "Св. Йоан Златоуст", "Св. Василий Велики",
+  // Panel 1
+  "Св. Григорий Богослов", "Преподобни Йоан Рилски Чудотворец", "Преподобна Петка Търновска", "Св. Климент Охридски",
+  "Преподобни Наум Охридски", "Св. равноапостолен Кирил Философ", "Св. равноапостолен Методий", "Св. цар Борис-Михаил",
+  "Св. патриарх Евтимий Търновски", "Св. Софроний Врачански", "Преподобни Гавриил Лесновски", "Св. великомъченица Злата Мъгленска",
+  // Panel 2
+  "Св. Николай Мирликийски Чудотворец", "Св. Спиридон Тримитунтски", "Св. Атанасий Велики", "Св. свещеномъченик Игнатий Богоносец",
+  "Св. Йоан Предтеча и Кръстител", "Св. апостол Петър", "Св. апостол Павел", "Св. апостол Андрей Първозвани",
+  "Св. апостол и евангелист Лука", "Св. апостол и евангелист Марк", "Св. апостол и евангелист Матей", "Св. апостол и евангелист Йоан Богослов",
+  // Panel 3
+  "Св. равноапостолна Мария Магдалина", "Св. равноапостолна Нина", "Св. равноапостолна царица Елена", "Св. равноапостолен цар Константин Велики",
+  "Св. великомъченица Екатерина", "Св. великомъченица Варвара", "Св. великомъченица Марина", "Св. мъченица Татяна Римска",
+  "Св. великомъченик Георги Победоносец", "Св. великомъченик Димитрий Мироточиви", "Св. великомъченик Пантелеймон", "Св. мъченик Трифон",
 ] as const;
-export type Saint = typeof saints[number];
-export const SYMBOLS = ["Кандило", "Камбана", "Гълъб", "Трисвещник", "Лилия", "Кръст", "Лоза", "Звезда"] as const;
 
+const frames = ["Киноварна рамка", "Лозница", "Сребърен обков", "Арка", "Златен обков"] as const;
 export interface Dedication {
-  saint: Saint;
-  motif: string;
+  saint: typeof saints[number];
+  motif: typeof frames[number];
   index: number;
 }
 
-/** Each of the 48 saints appears once in each type of miniature. Offset the
- * cycles so that completing one activity reveals five different dedications.
- * These indices only affect art. Records are keyed by activity and goal. */
+/** Each of the 48 saints appears once per frame. Offset the cycles so
+ * completing one activity reveals five different dedications. */
 export function dedication(family: number, tier: number): Dedication {
   const index = (family + [0, 11, 23, 35, 44][tier]) % saints.length;
-  const motif = ["Медальон", SYMBOLS[index % SYMBOLS.length], "Параклис", "Ръкопис", "Мозайка"][tier];
-  return { saint: saints[index], motif, index };
+  return { saint: saints[index], motif: frames[tier], index };
 }

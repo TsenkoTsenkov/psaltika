@@ -30,6 +30,12 @@ export function announce(fresh: Achievement[]): string {
 
 export function initCollection(p: Progress, save: () => void, busy: () => boolean, go: (id: string) => void): void {
   const dialog = $<HTMLDialogElement>("album");
+  const enlarged = $<HTMLDialogElement>("miniature");
+  $("miniature-close").onclick = () => enlarged.close();
+  enlarged.onclose = () => {
+    $("miniature-art").replaceChildren();
+    $("miniature-title").textContent = "";
+  };
   const category = $<HTMLSelectElement>("album-group");
   const status = $<HTMLSelectElement>("album-status");
   const query = $<HTMLInputElement>("album-search");
@@ -49,10 +55,12 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
     const selectedNow = p.avatar === a.id;
     const activity = a.id.includes(":");
     $("feature").innerHTML = `
-      <div class="art ${a.earned ? "earned" : "locked"}">${portrait(a)}</div>
+      ${a.earned
+        ? `<button id="enlarge" class="art earned" aria-label="Разгледай образа отблизо" aria-haspopup="dialog">${portrait(a)}${icon("full")}</button>`
+        : `<div class="art locked">${portrait(a)}</div>`}
       <div class="description">
         <small>${number(a)} · ${GROUPS[a.group]} · ${a.earned ? "Отключено" : "Заключено"}</small>
-        <h3>${a.dedication ? "Св. " + esc(a.dedication.saint) : "Скрито отличие"}</h3>
+        <h3>${a.dedication ? esc(a.dedication.saint) : "Скрито отличие"}</h3>
         <div class="motif">${a.dedication ? esc(a.dedication.motif) : "Изпълни задачата, за да го разкриеш."}</div>
         <p>${esc(a.objective)}</p>
         <div class="completion"><progress max="${a.goal}" value="${a.current}"></progress><b>${a.current} / ${a.goal}</b></div>
@@ -123,7 +131,11 @@ export function initCollection(p: Progress, save: () => void, busy: () => boolea
   $("feature").onclick = event => {
     const b = (event.target as Element).closest("button");
     if (!selected || !b) return;
-    if (b.id === "equip" && selected.earned) {
+    if (b.id === "enlarge" && selected.earned && selected.dedication) {
+      $("miniature-art").innerHTML = portrait(selected);
+      $("miniature-title").textContent = selected.dedication.saint;
+      enlarged.showModal();
+    } else if (b.id === "equip" && selected.earned) {
       p.avatar = p.avatar === selected.id ? undefined : selected.id;
       save();
       render();

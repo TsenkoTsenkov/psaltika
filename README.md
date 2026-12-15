@@ -47,7 +47,10 @@ Successful recalls move the next review out by 1, 3, 7, 14 and finally 30 days. 
 mission links to practice for the notes that need attention.
 
 Open the trophy to explore 240 achievements dedicated to 48 Orthodox saints.
-Grey seals hide the dedication and artwork until the goal is met. Search by number
+The 48 AI-generated, Byzantine-style portraits are original illustrations for
+the application. Each appears in five ornamental frames. Tap a revealed portrait
+to see the enlarged illustration with its Bulgarian inscription. Grey seals hide
+the dedication and artwork until the goal is met. Search by number
 or task, or find unlocked dedications by name. Equip a miniature to display it on
 the practice screen. Existing local records count toward the collection.
 New cumulative statistics such as correct ear answers start with this version.

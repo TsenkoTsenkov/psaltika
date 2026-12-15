@@ -37,7 +37,7 @@ export function achievements(p: Progress): Achievement[] {
       const art = value >= goal ? dedication(index, tier) : undefined;
       result.push({
         id: key + "/" + goal, group, family: index, tier, dedication: art,
-        name: art ? "Св. " + art.saint + " · " + art.motif : "Скрито отличие",
+        name: art ? art.saint + " · " + art.motif : "Скрито отличие",
         objective: title.replace("{}", String(goal)), current: Math.min(goal, value), goal, earned: value >= goal,
       });
     });

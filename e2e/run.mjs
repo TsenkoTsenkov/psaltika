@@ -80,12 +80,25 @@ const scenarios = {
     await page.click("#collection");
     check("240 dedications, existing records count", /[1-9]\d* \/ 240/.test(await text(page, "#album-total")));
     check("first dedication is visible after earning it", (await text(page, "#feature")).includes("Йоан Кукузел"));
+    await page.click("#enlarge");
+    await page.waitForSelector("#miniature[open] .painting.panel-0");
+    const painted = await page.locator("#miniature .painting").evaluate(async el => {
+      const img = new Image();
+      img.src = getComputedStyle(el).backgroundImage.slice(5, -2);
+      await img.decode();
+      return img.naturalWidth / 4 === img.naturalHeight / 3 && img.naturalWidth >= 1024;
+    });
+    check("the painted panel loads with square cells", painted);
+    check("the enlarged dedication names the saint", (await text(page, "#miniature-title")) === "Преподобни Йоан Кукузел");
+    await page.keyboard.press("Escape");
+    check("closing the enlarged portrait returns to the album", await page.locator("#album[open]").isVisible());
     await page.selectOption("#album-status", "locked");
     await page.click('[data-badge="days/2"]');
     check("locked artwork, title and accessible names remain secret", await page.evaluate(() => {
       const tiles = document.querySelectorAll(".token.locked");
       return tiles.length > 0 && [...tiles].every(t => t.querySelector(".sealed") && !t.outerHTML.includes("Сладкопевец")) &&
-        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Сладкопевец");
+        !!document.querySelector("#feature .sealed") && !document.querySelector("#feature").innerHTML.includes("Сладкопевец") &&
+        !document.querySelector("#enlarge, #feature .painting, #grid .painting, #miniature .painting");
     }));
     await page.fill("#album-search", "Сладкопевец");
     check("search cannot reveal hidden dedications", await page.locator("#grid .token").count() === 0);

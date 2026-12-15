@@ -25,9 +25,12 @@ describe("achievement collection", () => {
     const all = achievements(p);
     expect(all.every(a => a.earned && a.dedication && !portrait(a).includes("undefined"))).toBe(true);
     expect(new Set(all.map(a => a.name)).size).toBe(240);
-    const art = all.map(a => portrait(a).replace(/--tempo:\d+ms/, ""));
+    const art = all.map(portrait);
     expect(new Set(art).size).toBe(240);
-    expect(art.some(svg => svg.includes("sealed"))).toBe(false);
+    expect(art.every(html => !html.includes("sealed") && html.includes("painting panel-"))).toBe(true);
+    for (let sheet = 0; sheet < 4; sheet++) {
+      expect(art.filter(html => html.includes("panel-" + sheet))).toHaveLength(60);
+    }
     expect(new Set(all.map(a => a.dedication?.saint)).size).toBe(48);
     for (let i = 0; i < 48; i++) {
       expect(new Set(all.filter(a => a.family === i).map(a => a.dedication?.saint)).size).toBe(5);
